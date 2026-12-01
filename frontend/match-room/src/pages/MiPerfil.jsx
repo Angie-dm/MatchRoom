@@ -1,6 +1,6 @@
 import { Edit3, LogOut, Mail, ShieldCheck, UserRound, X } from "lucide-react";
-import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { createPortal } from "react-dom";
 import Avatar from "../components/Avatar";
 import Button from "../components/ui/Button";
@@ -9,11 +9,19 @@ import LocationSelector from "../components/LocationSelector";
 import Textarea from "../components/ui/Textarea";
 import { useAuth } from "../hooks/useAuth";
 import { profileService } from "../services/profileService";
+import { authService } from "../services/authService";
+import { notificationsService } from "../services/notificationsService";
+import { pushService } from "../services/pushService";
+import { privacyService } from "../services/privacyService";
+import { identityAnalysisService } from "../services/identityAnalysisService";
+import { readPrivateSnapshot, savePrivateSnapshot } from "../services/offlineAccessService";
 import { hasProfileValue, profileLivingFields } from "../utils/profilePresentation";
+import { useOnlineStatus } from "../hooks/useOnlineStatus";
 
 export default function MiPerfil() {
   const navigate = useNavigate();
-  const { isDemo, restartDemo, user, logout } = useAuth();
+  const { isDemo, restartDemo, user, logout, applySessionUser } = useAuth();
+  const online = useOnlineStatus();
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [profile, setProfile] = useState(null);
@@ -24,23 +32,62 @@ export default function MiPerfil() {
   const [livingEditing, setLivingEditing] = useState(false);
   const [living, setLiving] = useState({});
   const [cities, setCities] = useState([]);
+  const [completeness, setCompleteness] = useState(null);
+  const [privacy, setPrivacy] = useState(null);
+  const [notificationPreferences, setNotificationPreferences] = useState(null);
+  const [pushSubscribed, setPushSubscribed] = useState(false);
+  const [settingSaving, setSettingSaving] = useState("");
+  const [phoneEditing, setPhoneEditing] = useState(false);
+  const [phone, setPhone] = useState("");
+  const [identityFiles, setIdentityFiles] = useState({ front: null, back: null });
+  const [identityPreviews, setIdentityPreviews] = useState({ front: null, back: null });
+  const identityPreviewsRef = useRef({ front: null, back: null });
+  const [identityResult, setIdentityResult] = useState(null);
+  const [identityLoading, setIdentityLoading] = useState(false);
+  const [emailResending, setEmailResending] = useState(false);
 
   useEffect(() => {
     let active = true;
     if (isDemo) return () => { active = false; };
-    profileService.me().then((response) => {
-      if (active) { setProfile(response); const next = personalFields(response); setForm(next); setSavedForm(next); setLiving(profileLivingFields(response)); }
+    if (!online && user?.id) {
+      readPrivateSnapshot(user.id, "profile").then((snapshot) => {
+        if (!active) return;
+        if (!snapshot) { setProfileError("No hay un perfil descargado para este acceso local."); return; }
+        const response = snapshot.value;
+        setProfile(response); setPhone(response.contactPhone || ""); const next = personalFields(response); setForm(next); setSavedForm(next); setLiving(profileLivingFields(response)); setProfileError(`Datos descargados · última actualización ${new Date(snapshot.updatedAt).toLocaleString("es-MX")}`);
+      }).catch(() => active && setProfileError("El espacio local está bloqueado."));
+      return () => { active = false; };
+    }
+    // Local-first: a previously confirmed encrypted profile is safe to paint
+    // immediately while the server refresh is in flight.
+    if (user?.id) {
+      void readPrivateSnapshot(user.id, "profile").then((snapshot) => {
+        if (!active || !snapshot) return;
+        const cached = snapshot.value;
+        setProfile(cached); setPhone(cached.contactPhone || ""); const next = personalFields(cached); setForm(next); setSavedForm(next); setLiving(profileLivingFields(cached));
+      }).catch(() => {});
+    }
+    Promise.all([profileService.me(), profileService.completeness()]).then(async ([response, completenessResponse]) => {
+      const [privacyResult, notificationsResult] = await Promise.allSettled([privacyService.me(), notificationsService.preferences()]);
+      if (active) {
+        const snapshot = { ...response, completenessPct: completenessResponse?.completenessPct ?? response.completenessPct ?? 0 };
+        setProfile(snapshot); setPhone(response.contactPhone || ""); const next = personalFields(response); setForm(next); setSavedForm(next); setLiving(profileLivingFields(response)); setCompleteness(completenessResponse);
+        if (privacyResult.status === "fulfilled") setPrivacy(privacyResult.value);
+        if (notificationsResult.status === "fulfilled") setNotificationPreferences(notificationsResult.value);
+        void savePrivateSnapshot(user?.id, "profile", snapshot).catch(() => {});
+      }
     }).catch(() => {
       if (active) setProfileError("No pudimos cargar tu perfil. Intenta de nuevo.");
     });
     return () => { active = false; };
-  }, [isDemo, user?.id]);
+  }, [isDemo, online, user?.id]);
+
+  useEffect(() => { if (pushService.supported()) pushService.status().then((value) => setPushSubscribed(value.subscribed)).catch(() => {}); }, []);
 
   const data = profile || {};
   const livingData = profileLivingFields(data);
   const fullName = [data.firstName || user?.firstName, data.lastName || user?.lastName].filter(Boolean).join(" ") || "Perfil sin completar";
-  const filled = [data.firstName, data.lastName, data.birthDate, data.occupation, data.bio].filter(Boolean).length;
-  const completion = Math.round((filled / 5) * 100);
+  const completion = completeness?.completenessPct ?? data.completenessPct ?? 0;
   const ageError = form.birthDate && !isAdult(form.birthDate) ? "Debes tener al menos 18 años para usar Match Room" : "";
   const setField = (field) => (event) => setForm({ ...form, [field]: event.target.value });
   const setLivingField = (field) => (event) => setLiving({ ...living, [field]: event.target.type === "checkbox" ? event.target.checked : event.target.value });
@@ -51,7 +98,8 @@ export default function MiPerfil() {
       const payload = personalFields(form, true);
       await profileService.patchMe(payload);
       const confirmed = await profileService.me();
-      const next = personalFields(confirmed); setProfile(confirmed); setForm(next); setSavedForm(next); setEditing(false); setError("Cambios guardados correctamente.");
+      const [completenessResponse] = await Promise.all([profileService.completeness()]);
+      const next = personalFields(confirmed); setProfile(confirmed); setCompleteness(completenessResponse); setForm(next); setSavedForm(next); setEditing(false); setError("Cambios guardados correctamente.");
     }
     catch (requestError) { setError(requestError.message || "No pudimos guardar los cambios."); }
     finally { setLoading(false); }
@@ -69,9 +117,95 @@ export default function MiPerfil() {
       await profileService.putHousingPreferences({ propertyType: living.propertyType, budgetMin: min, budgetMax: max, moveInDate: living.moveInDate || null, requiresFurnished: living.requiresFurnished, requiresPetsAllowed: living.requiresPetsAllowed });
       await profileService.putLifestyle({ cleanlinessLevel: living.cleanlinessLevel, smokes: living.smokes, hasPets: living.hasPets, noiseLevel: living.noiseLevel, visitsFrequency: living.visitsFrequency, sleepSchedule: living.sleepSchedule, workSchedule: living.workSchedule, cohabitationType: living.cohabitationType });
       await profileService.putRoommatePreferences({ smokingPolicy: living.smokingPolicy, petsPolicy: living.petsPolicy, maxNoiseLevel: living.maxNoiseLevel, maxVisitsFrequency: living.maxVisitsFrequency, minCleanlinessLevel: living.minCleanlinessLevel, minAge: living.minAge, maxAge: living.maxAge, exclusiveCriteria: living.exclusiveCriteria || [] });
-      const confirmed = await profileService.me(); setProfile(confirmed); setLiving(profileLivingFields(confirmed)); setLivingEditing(false); setError("Preferencias guardadas correctamente.");
+      const [confirmed, completenessResponse] = await Promise.all([profileService.me(), profileService.completeness()]); setProfile(confirmed); setCompleteness(completenessResponse); setLiving(profileLivingFields(confirmed)); setLivingEditing(false); setError("Preferencias guardadas correctamente.");
     } catch (requestError) { setError(requestError.message || "No pudimos guardar las preferencias."); }
     finally { setLoading(false); }
+  };
+
+  const savePrivacy = async (field, value) => {
+    if (!privacy || settingSaving) return;
+    const previous = privacy;
+    setPrivacy({ ...privacy, [field]: value }); setSettingSaving(field); setError("");
+    try { setPrivacy(await privacyService.update({ [field]: value })); }
+    catch (requestError) { setPrivacy(previous); setError(requestError.message || "No pudimos guardar la configuración de privacidad."); }
+    finally { setSettingSaving(""); }
+  };
+  const saveNotificationPreference = async (field, value) => {
+    if (!notificationPreferences || settingSaving) return;
+    const previous = notificationPreferences;
+    setNotificationPreferences({ ...notificationPreferences, [field]: value }); setSettingSaving(field); setError("");
+    try { setNotificationPreferences(await notificationsService.updatePreferences({ [field]: value })); }
+    catch (requestError) { setNotificationPreferences(previous); setError(requestError.message || "No pudimos guardar las notificaciones."); }
+    finally { setSettingSaving(""); }
+  };
+  const togglePush = async () => {
+    setSettingSaving("push"); setError("");
+    try { const value = pushSubscribed ? await pushService.disable() : await pushService.enable(); setPushSubscribed(value.subscribed); }
+    catch (requestError) { setError(requestError.message || "No pudimos actualizar las notificaciones push."); }
+    finally { setSettingSaving(""); }
+  };
+  const setAccountMode = async (mode) => {
+    if (settingSaving || mode === user?.activeMode) return;
+    setSettingSaving("mode"); setError("");
+    try {
+      // Enabling the landlord modality is separate from publication approval.
+      const response = mode === "landlord" && !user?.landlordEnabled
+        ? await authService.enableLandlord()
+        : await authService.updateMode(mode);
+      applySessionUser(response);
+    }
+    catch (requestError) {
+      const message = requestError.message === "Landlord mode is not enabled for this account"
+        ? "Primero habilita la modalidad Ofrezco alojamiento."
+        : requestError.message || "No pudimos actualizar el modo de cuenta.";
+      setError(message);
+    }
+    finally { setSettingSaving(""); }
+  };
+  const savePhone = async () => {
+    const normalized = phone.trim();
+    if (normalized && !/^\+52\d{10}$/.test(normalized)) {
+      setError("Ingresa un número mexicano con 10 dígitos, por ejemplo +525512345678.");
+      return;
+    }
+    setLoading(true); setError("");
+    try {
+      const confirmed = await profileService.patchMe({ contactPhone: normalized || null });
+      setProfile(confirmed); setPhone(confirmed.contactPhone || ""); setPhoneEditing(false);
+      setError(normalized ? "Número guardado. Está pendiente de verificación por SMS." : "Número eliminado correctamente.");
+    } catch (requestError) { setError(requestError.message || "No pudimos guardar el número."); }
+    finally { setLoading(false); }
+  };
+  const analyzeIdentity = async () => {
+    if (!identityFiles.front || !identityFiles.back) { setError("Adjunta la imagen frontal y posterior para analizar."); return; }
+    setIdentityLoading(true); setError("");
+    try { setIdentityResult(await identityAnalysisService.analyze(identityFiles.front, identityFiles.back)); }
+    catch (requestError) { setError(requestError.message || "No pudimos analizar las imágenes."); }
+    finally { setIdentityLoading(false); }
+  };
+  const selectIdentityFile = (side) => (event) => {
+    const file = event.target.files?.[0] || null;
+    if (!file) return;
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 6 * 1024 * 1024) {
+      setError('Usa una imagen JPEG, PNG o WebP de máximo 6 MB.');
+      event.target.value = '';
+      return;
+    }
+    setError('');
+    setIdentityFiles((current) => ({ ...current, [side]: file }));
+    setIdentityPreviews((current) => {
+      if (current[side]) URL.revokeObjectURL(current[side]);
+      const next = { ...current, [side]: URL.createObjectURL(file) };
+      identityPreviewsRef.current = next;
+      return next;
+    });
+  };
+  useEffect(() => () => { Object.values(identityPreviewsRef.current).filter(Boolean).forEach((url) => URL.revokeObjectURL(url)); }, []);
+  const resendEmailVerification = async () => {
+    setEmailResending(true); setError("");
+    try { await authService.resendEmailVerification(); setError("Te enviamos un enlace de verificación. Revisa tu correo."); }
+    catch (requestError) { setError(requestError.message || "No pudimos reenviar el correo de confirmación."); }
+    finally { setEmailResending(false); }
   };
 
   const handleLogout = async () => {
@@ -85,7 +219,6 @@ export default function MiPerfil() {
       setLoading(false);
     }
   };
-
   return (
     <div className="mx-auto w-full max-w-6xl animate-fade-up">
       <p className="text-xs font-semibold tracking-wide text-brand-500 uppercase">Mi perfil</p>
@@ -106,8 +239,8 @@ export default function MiPerfil() {
         </div>
 
       </section>
-      <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(260px,1fr)]">
-      <section className="rounded-3xl border border-line/70 bg-white p-6 shadow-sm"><div className="flex items-center justify-between"><h2 className="font-display text-xl font-semibold">Tus datos personales</h2><button type="button" onClick={() => setEditing(true)} className="text-brand-500"><Edit3 size={18}/></button></div>
+      <div className="mt-5 grid items-start gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(260px,1fr)]">
+      <section className="self-start rounded-3xl border border-line/70 bg-white p-6 shadow-sm"><div className="flex items-center justify-between"><h2 className="font-display text-xl font-semibold">Tus datos personales</h2><button type="button" onClick={() => setEditing(true)} className="text-brand-500"><Edit3 size={18}/></button></div>
         <div className="mt-5 grid gap-4 sm:grid-cols-2">
           <Field label="Nombre" value={data.firstName}/><Field label="Apellidos" value={data.lastName}/><Field label="Fecha de nacimiento" value={formatBirthDate(data.birthDate)}/><Field label="Ocupación" value={data.occupation}/>
           <Input label="Correo electrónico" value={user?.email || ""} disabled icon={Mail} className="sm:col-span-2"/>
@@ -130,15 +263,22 @@ export default function MiPerfil() {
           </div>
         </dl>
 
-      </section><aside className="space-y-5"><section className="h-fit rounded-3xl border border-line/70 bg-white p-6 shadow-sm"><h2 className="font-display text-xl font-semibold">Tu cuenta</h2><div className="mt-6 rounded-2xl bg-brand-50 p-4 text-sm text-muted">
+      </section><aside className="space-y-5 lg:row-span-2"><section className="h-fit rounded-3xl border border-line/70 bg-white p-6 shadow-sm"><h2 className="font-display text-xl font-semibold">Tu cuenta</h2><div className="mt-6 rounded-2xl bg-brand-50 p-4 text-sm text-muted">
           <ShieldCheck size={17} className="mr-2 inline text-brand-700" aria-hidden="true" />
           Tu contraseña y tus datos de sesión nunca se muestran aquí.
         </div>
+
+        <div className="mt-5"><p className="text-xs font-semibold text-muted">MODALIDAD ACTIVA</p><div className="mt-2 grid grid-cols-2 gap-2"><button type="button" disabled={settingSaving === "mode"} onClick={() => setAccountMode("seeker")} className={`rounded-xl border px-3 py-2 text-xs font-semibold ${user?.activeMode === "seeker" ? "border-brand-500 bg-brand-50 text-brand-700" : "border-line text-muted"}`}>Busco alojamiento</button><button type="button" disabled={settingSaving === "mode"} onClick={() => setAccountMode("landlord")} className={`rounded-xl border px-3 py-2 text-xs font-semibold ${user?.activeMode === "landlord" ? "border-brand-500 bg-brand-50 text-brand-700" : "border-line text-muted"}`}>{user?.landlordEnabled ? "Ofrezco alojamiento" : "Habilitar para ofrecer"}</button></div><p className="mt-2 text-xs leading-5 text-muted">{user?.landlordEnabled ? "Ambas modalidades están habilitadas; puedes alternar sin perder tus datos." : "Puedes habilitar Ofrezco alojamiento. Publicar conserva la verificación de identidad requerida por el servidor."}</p></div>
+        <Link to="/mi-plan" className="mr-card-interactive mt-5 block rounded-2xl border border-brand-100 bg-brand-50/60 p-4"><p className="text-xs font-semibold text-brand-700">PLAN ACTUAL</p><div className="mt-1 flex items-center justify-between gap-3"><div><p className="font-semibold">Match Room Free</p><p className="text-xs text-muted">$0 MXN al mes · Activo</p></div><span className="text-sm font-semibold text-brand-700">Ver mi plan</span></div></Link>
 
         {error && <p role="alert" className="mt-4 text-sm text-red-600">{error}</p>}
         <Button variant="secondary" icon={LogOut} className="mt-6" onClick={handleLogout} disabled={loading}>
           {loading ? "Cerrando sesión…" : "Cerrar sesión"}
         </Button>
+        <div className="mt-5 flex flex-wrap gap-x-4 gap-y-2 text-xs font-semibold text-brand-700">
+          <Link to="/aviso-de-privacidad" className="hover:underline">Aviso de Privacidad</Link>
+          <Link to="/terminos-y-condiciones" className="hover:underline">Términos y Condiciones</Link>
+        </div>
         {isDemo && (
           <Button variant="secondary" className="mt-3" onClick={() => { restartDemo(); navigate("/explorar"); }}>
             Reiniciar datos de demostración
@@ -148,24 +288,24 @@ export default function MiPerfil() {
       <section className="rounded-3xl border border-line/70 bg-white p-6 shadow-sm">
         <div className="flex items-center gap-2"><ShieldCheck size={18} className="text-brand-500" aria-hidden="true"/><h2 className="font-display text-lg font-semibold">Privacidad y seguridad</h2></div>
         <div className="mt-4 divide-y divide-line/60">
-          <SettingsToggle label="Ubicación aproximada" description="Solo se muestra tu zona, nunca tu domicilio" checked={false} disabled onChange={() => {}} />
-          <SettingsToggle label="Datos de contacto privados" description="Tu correo y teléfono no son públicos" checked={false} disabled onChange={() => {}} />
-          <SettingsToggle label="Mostrar mi perfil" description="Aparece en recomendaciones compatibles" checked={false} disabled onChange={() => {}} />
+          <SettingsToggle label="Mostrar mi perfil" description="Aparece en recomendaciones compatibles si cumple elegibilidad" checked={privacy?.appearInSearch} loading={!privacy} disabled={Boolean(settingSaving)} onChange={(value) => savePrivacy("appearInSearch", value)} />
+          <SettingsToggle label="Mostrar ocupación" description="Permite incluir tu ocupación en el perfil público" checked={privacy?.showOccupation} loading={!privacy} disabled={Boolean(settingSaving)} onChange={(value) => savePrivacy("showOccupation", value)} />
+          <SettingsToggle label="Mostrar preferencias de vivienda" description="Permite mostrar presupuesto y preferencias públicas" checked={privacy?.showHousingPreferences} loading={!privacy} disabled={Boolean(settingSaving)} onChange={(value) => savePrivacy("showHousingPreferences", value)} />
         </div>
-        <p className="mt-4 text-xs leading-5 text-muted">Configuración de privacidad no disponible todavía. Tus datos personales no se exponen mediante perfiles públicos.</p>
+        <p className="mt-4 text-xs leading-5 text-muted">Tu correo y teléfono permanecen privados. La ubicación tiene ciudad y zonas, pero no existe una preferencia independiente para ocultarla en el esquema actual.</p>
       </section>
       <section className="rounded-3xl border border-line/70 bg-white p-6 shadow-sm">
         <h2 className="font-display text-lg font-semibold">Notificaciones</h2>
         <div className="mt-4 divide-y divide-line/60">
-          <SettingsToggle label="Nuevos matches" description="Entérate cuando el interés sea mutuo" checked={false} disabled onChange={() => {}} />
-          <SettingsToggle label="Resúmenes por correo" description="Recibe un resumen si no estás en la app" checked={false} disabled onChange={() => {}} />
+          <SettingsToggle label="Intereses y nuevos matches" description="Avisos dentro de la aplicación" checked={notificationPreferences?.newMatch} loading={!notificationPreferences} disabled={Boolean(settingSaving)} onChange={(value) => saveNotificationPreference("newMatch", value)} />
+          <SettingsToggle label="Nuevos mensajes" description="Avisos dentro de la aplicación" checked={notificationPreferences?.newMessage} loading={!notificationPreferences} disabled={Boolean(settingSaving)} onChange={(value) => saveNotificationPreference("newMessage", value)} />
+          <SettingsToggle label="Notificaciones push" description={pushService.supported() ? "Recibe avisos cuando la aplicación no está abierta" : "Este navegador no es compatible"} checked={pushSubscribed} loading={false} disabled={!pushService.supported() || Boolean(settingSaving)} onChange={togglePush} />
         </div>
-        <p className="mt-4 text-xs leading-5 text-muted">La configuración de notificaciones no está disponible todavía.</p>
-        <Button variant="secondary" className="mt-4 w-full" disabled>Configurar notificaciones</Button>
+        <p className="mt-4 text-xs leading-5 text-muted">Los resúmenes por correo no están disponibles: no hay SMTP configurado.</p>
       </section>
-      </aside></div>
-      <section className="mt-5 rounded-3xl border border-line/70 bg-white p-6 shadow-sm"><div className="flex items-start justify-between gap-4"><div><h2 className="font-display text-xl font-semibold">Tu forma de vivir</h2><p className="mt-1 text-sm text-muted">Tus preferencias para encontrar el hogar ideal.</p></div><button onClick={openLiving} className="text-sm font-semibold text-brand-500">Editar</button></div><div className="mt-6 border-b border-line/60 pb-5"><p className="text-xs font-semibold text-muted">TU PRÓXIMO HOGAR</p><div className="mt-3 grid gap-3 sm:grid-cols-2"><div><p className="text-xs text-muted">Presupuesto mensual</p><p className="mt-1 font-display text-xl font-semibold">{hasProfileValue(livingData.budgetMin) && hasProfileValue(livingData.budgetMax) ? `$${Number(livingData.budgetMin).toLocaleString("es-MX")} – $${Number(livingData.budgetMax).toLocaleString("es-MX")} MXN` : "Sin especificar"}</p></div><div><p className="text-xs text-muted">Fecha de mudanza</p><p className="mt-1 text-sm font-semibold">{livingData.moveInDate || "Sin especificar"}</p></div><div><p className="text-xs text-muted">Ciudad</p><p className="mt-1 text-sm font-semibold">{data.city?.name || "Sin especificar"}</p></div><div><p className="text-xs text-muted">Zonas preferidas</p><p className="mt-1 text-sm font-semibold">{data.preferredZones?.length ? data.preferredZones.map((zone) => zone.name).join(", ") : "Sin especificar"}</p></div></div></div><div className="mt-5"><p className="text-xs font-semibold text-muted">TU ESTILO DE CONVIVENCIA</p><div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{[["Horario de trabajo",livingData.workSchedule],["Horario de descanso",livingData.sleepSchedule],["Nivel de limpieza",livingData.cleanlinessLevel],["Mascotas",livingData.hasPets],["Fumar",livingData.smokes],["Visitas",livingData.visitsFrequency],["Tipo de convivencia",livingData.cohabitationType]].map(([label,value])=><div key={label} className="rounded-2xl border border-brand-100 bg-brand-50/60 p-3"><p className="text-xs text-muted">{label}</p><p className="mt-1 text-sm font-semibold text-ink">{livingLabel(value)}</p></div>)}</div></div><div className="mt-5 border-t border-line/60 pt-5"><p className="text-xs font-semibold text-muted">PREFERENCIAS DEL HOGAR</p><div className="mt-3 flex flex-wrap gap-2"><span className="rounded-full border border-brand-500/30 bg-brand-50 px-3 py-1.5 text-xs font-semibold text-brand-700">Fumar: {livingLabel(livingData.smokingPolicy)}</span><span className="rounded-full border border-brand-500/30 bg-brand-50 px-3 py-1.5 text-xs font-semibold text-brand-700">Mascotas: {livingLabel(livingData.petsPolicy)}</span></div></div></section>
-      <section className="mt-5 rounded-3xl border border-line/70 bg-white p-6 shadow-sm"><h2 className="font-display text-xl font-semibold">Verificación de perfil</h2><p className="mt-4 text-sm text-muted">Correo: {user?.email ? "Pendiente de confirmación" : "No disponible"}</p><p className="mt-2 text-sm text-muted">Teléfono: No disponible</p><p className="mt-2 text-sm text-muted">Fotografía: No disponible</p></section>
+      <section className="rounded-3xl border border-line/70 bg-white p-6 shadow-sm"><h2 className="font-display text-lg font-semibold">Verificación de perfil</h2><div className="mt-4 rounded-2xl border border-line/60 p-4 text-sm"><p className="font-semibold">Correo electrónico</p><p className="mt-1 text-xs text-muted">{user?.email || "No disponible"}</p><p className="mt-2 text-xs font-semibold text-ink">{user?.emailVerified ? "✓ Correo verificado" : "Pendiente de confirmación"}</p>{!user?.emailVerified && <Button variant="secondary" className="mt-3 w-full" disabled={emailResending} onClick={resendEmailVerification}>{emailResending ? "Enviando…" : "Reenviar correo de confirmación"}</Button>}</div><div className="mt-5 border-t border-line/60 pt-4"><p className="text-sm font-semibold">Verificación de identidad</p><p className="mt-1 text-xs leading-5 text-muted">El OCR se ejecuta temporalmente, no conserva imágenes y no verifica autenticidad.</p>{['front','back'].map((side) => <label key={side} className="mt-3 block text-xs font-semibold text-muted">{side === 'front' ? 'Frontal' : 'Posterior'}<input className="mt-1 block w-full text-xs" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onChange={selectIdentityFile(side)}/>{identityPreviews[side] && <img src={identityPreviews[side]} alt={`Vista previa ${side === 'front' ? 'frontal' : 'posterior'} de la identificación`} className="mt-2 h-28 w-full rounded-xl border border-line object-cover"/>}</label>)}<Button className="mt-4 w-full" disabled={identityLoading || !identityFiles.front || !identityFiles.back} onClick={analyzeIdentity}>{identityLoading ? "Analizando imágenes…" : "Analizar identificación"}</Button>{identityResult && <p role="status" className="mt-3 rounded-xl bg-brand-50 p-3 text-xs leading-5 text-brand-700">{identityResult.message}<br/>Documento legible: {identityResult.documentLegible ? "sí" : "no"} · Datos coincidentes: {identityResult.nameMatches === true && identityResult.birthDateMatches !== false ? "sí" : "pendiente de revisión"}</p>}</div></section>
+      </aside>
+      <section className="lg:col-start-1 rounded-3xl border border-line/70 bg-white p-6 shadow-sm"><div className="flex items-start justify-between gap-4"><div><h2 className="font-display text-xl font-semibold">Tu forma de vivir</h2><p className="mt-1 text-sm text-muted">Tus preferencias para encontrar el hogar ideal.</p></div><button onClick={openLiving} className="text-sm font-semibold text-brand-500">Editar</button></div><div className="mt-6 border-b border-line/60 pb-5"><p className="text-xs font-semibold text-muted">TU PRÓXIMO HOGAR</p><div className="mt-3 grid gap-3 sm:grid-cols-2"><div><p className="text-xs text-muted">Presupuesto mensual</p><p className="mt-1 font-display text-xl font-semibold">{hasProfileValue(livingData.budgetMin) && hasProfileValue(livingData.budgetMax) ? `$${Number(livingData.budgetMin).toLocaleString("es-MX")} – $${Number(livingData.budgetMax).toLocaleString("es-MX")} MXN` : "Sin especificar"}</p></div><div><p className="text-xs text-muted">Fecha de mudanza</p><p className="mt-1 text-sm font-semibold">{livingData.moveInDate || "Sin especificar"}</p></div><div><p className="text-xs text-muted">Ciudad</p><p className="mt-1 text-sm font-semibold">{data.city?.name || "Sin especificar"}</p></div><div><p className="text-xs text-muted">Zonas preferidas</p><p className="mt-1 text-sm font-semibold">{data.preferredZones?.length ? data.preferredZones.map((zone) => zone.name).join(", ") : "Sin especificar"}</p></div></div></div><div className="mt-5"><p className="text-xs font-semibold text-muted">TU ESTILO DE CONVIVENCIA</p><div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{[["Horario de trabajo",livingData.workSchedule],["Horario de descanso",livingData.sleepSchedule],["Nivel de limpieza",livingData.cleanlinessLevel],["Mascotas",livingData.hasPets],["Fumar",livingData.smokes],["Visitas",livingData.visitsFrequency],["Tipo de convivencia",livingData.cohabitationType]].map(([label,value])=><div key={label} className="rounded-2xl border border-brand-100 bg-brand-50/60 p-3"><p className="text-xs text-muted">{label}</p><p className="mt-1 text-sm font-semibold text-ink">{livingLabel(value)}</p></div>)}</div></div><div className="mt-5 border-t border-line/60 pt-5"><p className="text-xs font-semibold text-muted">PREFERENCIAS DEL HOGAR</p><div className="mt-3 flex flex-wrap gap-2"><span className="rounded-full border border-brand-500/30 bg-brand-50 px-3 py-1.5 text-xs font-semibold text-brand-700">Fumar: {livingLabel(livingData.smokingPolicy)}</span><span className="rounded-full border border-brand-500/30 bg-brand-50 px-3 py-1.5 text-xs font-semibold text-brand-700">Mascotas: {livingLabel(livingData.petsPolicy)}</span></div></div></section></div>
       {editing && createPortal(<div className="fixed inset-0 z-[100] grid place-items-center bg-black/45 p-4" role="dialog" aria-modal="true" aria-labelledby="edit-profile-title" onKeyDown={(e) => { if (e.key === "Escape" && !loading) { setForm(savedForm); setEditing(false); } }} tabIndex="-1">
         <div className="max-h-[90dvh] w-full max-w-[520px] overflow-y-auto rounded-3xl bg-white p-5 shadow-2xl sm:p-6">
           <div className="flex items-start justify-between gap-4"><div><h2 id="edit-profile-title" className="font-display text-2xl font-semibold">Editar datos personales</h2><p className="mt-1 text-sm text-muted">Actualiza tu información.</p></div><button aria-label="Cerrar" disabled={loading} onClick={() => { setForm(savedForm); setEditing(false); }} className="rounded-xl p-2 text-muted hover:bg-brand-50"><X size={20}/></button></div>
@@ -174,6 +314,7 @@ export default function MiPerfil() {
         </div>
       </div>, document.body)}
       {livingEditing && createPortal(<div className="fixed inset-0 z-[100] grid place-items-center bg-black/45 p-4" role="dialog" aria-modal="true" aria-labelledby="edit-living-title"><div className="max-h-[90dvh] w-full max-w-[640px] overflow-y-auto rounded-3xl bg-white p-5 shadow-2xl sm:p-6"><div className="flex justify-between gap-4"><div><h2 id="edit-living-title" className="font-display text-2xl font-semibold">Editar mi forma de vivir</h2><p className="mt-1 text-sm text-muted">Actualiza tus preferencias de vivienda y convivencia.</p></div><button aria-label="Cerrar" disabled={loading} onClick={()=>setLivingEditing(false)} className="rounded-xl p-2 text-muted hover:bg-brand-50"><X/></button></div><h3 className="mt-5 text-sm font-semibold">Ubicación y presupuesto</h3><div className="mt-3"><LocationSelector cities={cities} cityId={living.cityId} zoneIds={living.zoneIds || []} onCityChange={(cityId) => setLiving((current) => ({ ...current, cityId, zoneIds: [] }))} onZoneIdsChange={(zoneIds) => setLiving((current) => ({ ...current, zoneIds }))} disabled={loading} /></div><div className="mt-4 grid gap-4 sm:grid-cols-2"><Input label="Presupuesto mínimo" type="number" value={living.budgetMin ?? ""} onChange={setLivingField("budgetMin")}/><Input label="Presupuesto máximo" type="number" value={living.budgetMax ?? ""} onChange={setLivingField("budgetMax")}/><Input label="Fecha de mudanza" type="date" value={living.moveInDate ?? ""} onChange={setLivingField("moveInDate")} className="sm:col-span-2"/></div><h3 className="mt-5 text-sm font-semibold">Hábitos de convivencia</h3><div className="mt-3 grid gap-4 sm:grid-cols-2">{Object.entries(LIVING_LABELS).map(([key,label])=><Select key={key} label={label} value={living[key]} onChange={setLivingField(key)} options={LIVING_OPTIONS[key]}/>)}</div>{error&&<p role="alert" className="mt-3 text-sm text-red-600">{error}</p>}<div className="mt-6 flex justify-end gap-3"><Button variant="secondary" disabled={loading} onClick={()=>setLivingEditing(false)}>Cancelar</Button><Button disabled={loading} onClick={saveLiving}>{loading?"Guardando…":"Guardar preferencias"}</Button></div></div></div>,document.body)}
+      {phoneEditing && createPortal(<div className="fixed inset-0 z-[110] grid place-items-center bg-black/45 p-4" role="dialog" aria-modal="true" aria-labelledby="phone-title"><div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl"><div className="flex items-start justify-between gap-3"><div><h2 id="phone-title" className="font-display text-xl font-semibold">Número de teléfono</h2><p className="mt-1 text-sm text-muted">Se guarda de forma privada y requiere verificación por SMS.</p></div><button aria-label="Cerrar" disabled={loading} onClick={() => setPhoneEditing(false)} className="rounded-xl p-2 text-muted hover:bg-brand-50"><X size={20}/></button></div><Input className="mt-5" label="Teléfono de México" type="tel" placeholder="+525512345678" value={phone} onChange={(event) => setPhone(event.target.value)} /><p className="mt-2 text-xs text-muted">Código inicial: +52. No se enviará ningún SMS hasta configurar un proveedor autorizado.</p>{error && <p role="alert" className="mt-3 text-sm text-red-600">{error}</p>}<div className="mt-6 flex justify-end gap-3"><Button variant="secondary" disabled={loading} onClick={() => setPhoneEditing(false)}>Cancelar</Button><Button disabled={loading} onClick={savePhone}>{loading ? "Guardando…" : "Guardar número"}</Button></div></div></div>, document.body)}
     </div>
   );
 }
@@ -193,10 +334,10 @@ function livingLabel(value){return ({flexible:"Flexible",morning:"Mañana",after
 const LIVING_LABELS={workSchedule:"Horario de trabajo o estudio",sleepSchedule:"Horario de descanso",cohabitationType:"Tipo de convivencia",visitsFrequency:"Frecuencia de visitas",smokingPolicy:"Política de fumar",petsPolicy:"Política de mascotas"};
 const LIVING_OPTIONS={workSchedule:[["morning","Mañana"],["afternoon","Tarde"],["night","Noche"],["remote","Remoto"],["flexible","Flexible"]],sleepSchedule:[["early","Temprano"],["regular","Regular"],["late","Tarde"]],cohabitationType:[["join_existing_home","Integrarme a un hogar existente"],["find_place_together","Encontrar vivienda juntos"],["any","Cualquiera"]],visitsFrequency:[["never","Nunca"],["rare","Poco frecuentes"],["sometimes","A veces"],["often","Frecuentes"]],smokingPolicy:[["accept","Acepto"],["reject","No acepto"],["indifferent","Me es indiferente"]],petsPolicy:[["accept","Acepto"],["reject","No acepto"],["indifferent","Me es indiferente"]]};
 function Select({label,value,onChange,options=[]}){return <label className="flex flex-col gap-1 text-sm font-semibold">{label}<select className="h-11 rounded-xl border border-line bg-white px-3 font-normal" value={value??""} onChange={onChange}>{options.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>}
-function SettingsToggle({ label, description, checked, disabled, onChange }) {
+function SettingsToggle({ label, description, checked, disabled, loading, onChange }) {
   const id = `setting-${label.toLowerCase().replaceAll(" ", "-")}`;
   return <label htmlFor={id} className="flex cursor-pointer items-start gap-3 py-4 first:pt-0 last:pb-0">
     <span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-ink">{label}</span><span className="mt-1 block text-xs leading-5 text-muted">{description}</span></span>
-    <span className="relative mt-1 inline-flex shrink-0"><input id={id} type="checkbox" className="peer sr-only" checked={Boolean(checked)} disabled={disabled} onChange={(event) => onChange(event.target.checked)} /><span aria-hidden="true" className="h-6 w-11 rounded-full bg-line transition peer-checked:bg-brand-500 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand-500 peer-disabled:opacity-50 after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:shadow-sm after:transition peer-checked:after:translate-x-5" /></span>
+    <span className="relative mt-1 inline-flex shrink-0">{loading ? <span className="text-xs text-muted">Cargando…</span> : <><input id={id} type="checkbox" className="peer sr-only" checked={Boolean(checked)} disabled={disabled} onChange={(event) => onChange(event.target.checked)} /><span aria-hidden="true" className="h-6 w-11 rounded-full bg-line transition peer-checked:bg-brand-500 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand-500 peer-disabled:opacity-50 after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:shadow-sm after:transition peer-checked:after:translate-x-5" /></>}</span>
   </label>;
 }

@@ -1,5 +1,3 @@
-import { Capacitor } from "@capacitor/core";
-
 const DEMO_KEY = "matchroom:demo-session";
 
 export const DEMO_USER = {
@@ -9,7 +7,8 @@ export const DEMO_USER = {
 };
 
 export function isDemoAvailable() {
-  return Capacitor.isNativePlatform() || (
+  const nativeRuntime = globalThis.Capacitor?.isNativePlatform?.() === true;
+  return nativeRuntime || (
     import.meta.env.DEV && new URLSearchParams(window.location.search).get("demo") === "1"
   );
 }

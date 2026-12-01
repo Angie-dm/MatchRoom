@@ -3,8 +3,8 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import StepFooter from "../../components/StepFooter";
 import StepHeader from "../../components/StepHeader";
-import Checkbox from "../../components/ui/Checkbox";
 import Input from "../../components/ui/Input";
+import LegalConsent from "../../components/LegalConsent";
 import { useOnboarding } from "../../hooks/useOnboarding";
 import { authService } from "../../services/authService";
 import { profileService } from "../../services/profileService";
@@ -115,9 +115,11 @@ export default function StepBasics() {
             />
           </>
         )}
-        <Checkbox checked={data.terminos} onChange={(e) => update({ terminos: e.target.checked })} error={errors.terminos}>
-          Acepto los términos de uso y el aviso de privacidad. Tengo al menos 18 años.
-        </Checkbox>
+        <LegalConsent
+          checked={data.terminos}
+          onChange={(e) => update({ terminos: e.target.checked })}
+          error={errors.terminos}
+        />
         {errors.form && <p className="text-xs text-red-600">{errors.form}</p>}
       </div>
       <StepFooter onBack={() => navigate("/login")} loading={loading} />

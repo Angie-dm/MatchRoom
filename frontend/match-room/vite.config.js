@@ -4,7 +4,12 @@ import tailwindcss from "@tailwindcss/vite";
 import { VitePWA } from "vite-plugin-pwa";
 import { fileURLToPath } from "node:url";
 
+const buildId = new Date().toISOString();
+
 export default defineConfig(({ mode }) => ({
+  define: {
+    __MATCHROOM_BUILD_ID__: JSON.stringify(buildId),
+  },
   plugins: [
     react(),
     tailwindcss(),
@@ -23,7 +28,7 @@ export default defineConfig(({ mode }) => ({
         name: "Match Room",
         short_name: "Match Room",
         description: "Encuentra tu próximo hogar y a la persona ideal para compartirlo.",
-        lang: "es",
+        lang: "es-MX",
         start_url: "/",
         scope: "/",
         display: "standalone",
@@ -41,13 +46,12 @@ export default defineConfig(({ mode }) => ({
           { name: "Mensajes", url: "/mensajes" },
         ],
       },
-      workbox: {
+      strategies: "injectManifest",
+      srcDir: "src",
+      filename: "firebase-messaging-sw.js",
+      injectManifest: {
         globPatterns: ["**/*.{js,css,html,svg,png,jpg,jpeg,webp,ico,woff,woff2}"],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
-        navigateFallback: "/index.html", // las rutas de React abren sin conexión
-        navigateFallbackDenylist: [/^\/api\//],
-        cleanupOutdatedCaches: true,
-        // A propósito NO se cachean respuestas de la API: son datos autenticados.
       },
     }),
   ].filter(Boolean),

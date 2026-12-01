@@ -1,8 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { authService } from "../services/authService";
 import { AuthContext } from "./authCtx";
 import { clearOnboardingDraft } from "../utils/onboardingStorage";
 import { sessionIdentity } from "../utils/authIdentity";
+import { disconnectChatSocket } from "../services/chatSocket";
+import { pushService } from "../services/pushService";
+import { clearOfflineAccess } from "../services/offlineAccessService";
+import { preparePrivateOfflineContent, preparePublicOfflineContent } from "../services/offlinePreparationService";
 import {
   clearDemoSession,
   DEMO_USER,
@@ -16,8 +20,10 @@ export function AuthProvider({ children }) {
   const initialDemo = demoAvailable && hasDemoSession();
   const [user, setUser] = useState(() => initialDemo ? DEMO_USER : null);
   const [status, setStatus] = useState(() => initialDemo ? "demo" : (demoAvailable ? "anonymous" : "loading"));
+  const sessionAttempt = useRef(0);
 
   const refreshSession = useCallback(async () => {
+    const attempt = ++sessionAttempt.current;
     if (demoAvailable && hasDemoSession()) {
       setUser(DEMO_USER);
       setStatus("demo");
@@ -28,20 +34,32 @@ export function AuthProvider({ children }) {
       setStatus("anonymous");
       return null;
     }
+    if (!navigator.onLine) return user || null;
     setStatus("loading");
     try {
       const response = await authService.me();
       const sessionUser = sessionIdentity(response);
       if (!sessionUser) throw new Error("Invalid session response");
+      if (attempt !== sessionAttempt.current) return null;
       setUser(sessionUser);
       setStatus("authenticated");
       return sessionUser;
     } catch (error) {
+      if (attempt !== sessionAttempt.current) return null;
       setUser(null);
-      setStatus(error.status === 401 ? "anonymous" : "unavailable");
+      if (error.status === 401) { setStatus("anonymous"); return null; }
+      setStatus("unavailable");
       return null;
     }
-  }, [demoAvailable]);
+  }, [demoAvailable, user]);
+
+  const applySessionUser = useCallback((response) => {
+    const sessionUser = sessionIdentity(response);
+    if (!sessionUser) throw new Error("Respuesta de sesión inválida");
+    setUser(sessionUser);
+    setStatus("authenticated");
+    return sessionUser;
+  }, []);
 
   const startDemo = useCallback(() => {
     if (!demoAvailable) return false;
@@ -62,46 +80,72 @@ export function AuthProvider({ children }) {
 
   const logout = useCallback(async () => {
     if (status === "demo") {
+      disconnectChatSocket();
       clearDemoSession();
       clearOnboardingDraft(DEMO_USER.id);
       setUser(null);
       setStatus("anonymous");
       return;
     }
-    await authService.logout();
+    let remoteError = null;
+    // Best effort before the session is invalidated: this prevents a shared
+    // browser from retaining the previous account's FCM token.
+    await pushService.disable().catch(() => {});
+    try { await authService.logout(); } catch (error) { remoteError = error; }
+    disconnectChatSocket();
     clearOnboardingDraft(user?.id);
+    await clearOfflineAccess(user?.id);
     setUser(null);
     setStatus("anonymous");
+    if (remoteError && remoteError.status !== 401) return { remoteInvalidated: false };
+    return { remoteInvalidated: true };
   }, [status, user?.id]);
 
   useEffect(() => {
     let mounted = true;
+    const attempt = ++sessionAttempt.current;
     if (demoAvailable) return () => { mounted = false; };
+    if (!navigator.onLine) {
+      Promise.resolve().then(() => { if (mounted) setStatus("unavailable"); });
+      return () => { mounted = false; };
+    }
     authService.me()
       .then((response) => {
-        if (!mounted) return;
+        if (!mounted || attempt !== sessionAttempt.current) return;
         const sessionUser = sessionIdentity(response);
         if (!sessionUser) throw new Error("Invalid session response");
         setUser(sessionUser);
         setStatus("authenticated");
       })
-      .catch((error) => {
-        if (!mounted) return;
+      .catch(async (error) => {
+        if (!mounted || attempt !== sessionAttempt.current) return;
         setUser(null);
-        setStatus(error.status === 401 ? "anonymous" : "unavailable");
+        if (error.status === 401) { if (mounted) setStatus("anonymous"); return; }
+        if (mounted) setStatus("unavailable");
       });
     return () => { mounted = false; };
   }, [demoAvailable]);
+
+  useEffect(() => {
+    if (status !== "authenticated" || !user?.id || !navigator.onLine) return undefined;
+    let active = true;
+    void (async () => {
+      await preparePublicOfflineContent().catch(() => {});
+      if (active) await preparePrivateOfflineContent(user.id).catch(() => {});
+    })();
+    return () => { active = false; };
+  }, [status, user?.id]);
 
   const value = useMemo(() => ({
     user,
     status,
     refreshSession,
+    applySessionUser,
     logout,
     startDemo,
     restartDemo,
     isDemo: status === "demo",
     isDemoAvailable: demoAvailable,
-  }), [user, status, refreshSession, logout, startDemo, restartDemo, demoAvailable]);
+  }), [user, status, refreshSession, applySessionUser, logout, startDemo, restartDemo, demoAvailable]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

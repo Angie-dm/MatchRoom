@@ -1,4 +1,5 @@
 import { Lock } from "lucide-react";
+import { Link } from "react-router-dom";
 
 export default function PrivacyNote({ light = false }) {
   return (
@@ -10,7 +11,13 @@ export default function PrivacyNote({ light = false }) {
       }`}
     >
       <Lock size={14} className={light ? "text-white" : "text-brand-500"} aria-hidden="true" />
-      Solo compartimos lo que tú autorizas.
+      <span>
+        Consulta el{" "}
+        <Link to="/aviso-de-privacidad" className="font-semibold underline underline-offset-2 hover:text-brand-700">
+          Aviso de Privacidad
+        </Link>{" "}
+        antes de continuar.
+      </span>
     </p>
   );
 }

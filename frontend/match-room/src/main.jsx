@@ -6,10 +6,11 @@ import PwaPrompt from "./components/PwaPrompt";
 import ConnectionStatus from "./components/ConnectionStatus";
 import { AuthProvider } from "./context/AuthContext";
 import { router } from "./routes";
-import { markAppShellVisited } from "./services/appShellStorage";
+import { markAppShellVisited, storeAppShellResourceSnapshot } from "./services/appShellStorage";
 import "./styles/index.css";
 
 markAppShellVisited();
+storeAppShellResourceSnapshot();
 
 createRoot(document.getElementById("root")).render(
   <StrictMode>

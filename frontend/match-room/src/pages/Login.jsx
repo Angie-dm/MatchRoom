@@ -115,8 +115,8 @@ export default function Login() {
         Tus datos son tuyos. Tú decides qué compartir.
       </p>
       <nav className="mt-8 flex flex-wrap justify-center gap-x-5 gap-y-1 text-xs text-muted">
-        <a href="#">Privacidad</a>
-        <a href="#">Términos de uso</a>
+        <Link to="/aviso-de-privacidad" className="hover:text-brand-700 hover:underline">Privacidad</Link>
+        <Link to="/terminos-y-condiciones" className="hover:text-brand-700 hover:underline">Términos de uso</Link>
         <a href="#">¿Necesitas ayuda?</a>
       </nav>
     </div>

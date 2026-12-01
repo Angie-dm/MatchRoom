@@ -3,11 +3,13 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import StepFooter from "../../components/StepFooter";
 import StepHeader from "../../components/StepHeader";
+import LegalConsent from "../../components/LegalConsent";
 import { ChipGroup } from "../../components/ui/Chip";
 import Textarea from "../../components/ui/Textarea";
 import { OPTIONS } from "../../data/onboardingOptions";
 import { useOnboarding } from "../../hooks/useOnboarding";
 import { profileService } from "../../services/profileService";
+import { authService } from "../../services/authService";
 import { getOnboardingState } from "../../services/onboardingService";
 import { useAuth } from "../../hooks/useAuth";
 
@@ -26,6 +28,7 @@ export default function StepCoexistence() {
     });
     if (typeof data.mascotas !== "boolean") next.mascotas = "Elige una opción.";
     if (typeof data.smokes !== "boolean") next.smokes = "Elige una opción.";
+    if (!data.terminos) next.terminos = "Debes aceptar los términos para finalizar.";
     setErrors(next);
     if (Object.keys(next).length) return;
 
@@ -33,6 +36,7 @@ export default function StepCoexistence() {
     try {
       const user = await refreshSession();
       if (!user) throw new Error("No pudimos confirmar tu sesión.");
+      await authService.acceptLegal();
       await profileService.putLifestyle({
         workSchedule: data.jornada,
         sleepSchedule: data.descanso,
@@ -81,6 +85,13 @@ export default function StepCoexistence() {
           value={data.espacio}
           onChange={(e) => update({ espacio: e.target.value })}
         />
+        {!data.terminos && (
+          <LegalConsent
+            checked={data.terminos}
+            onChange={(event) => update({ terminos: event.target.checked })}
+            error={errors.terminos}
+          />
+        )}
         <p className="flex items-center gap-2 rounded-xl bg-brand-100 px-4 py-3 text-xs text-brand-700">
           <Sparkles size={16} aria-hidden="true" />
           {data.firstName ? `¡Todo listo, ${data.firstName}!` : "¡Todo listo!"} Ya podemos encontrar tus primeras conexiones.
