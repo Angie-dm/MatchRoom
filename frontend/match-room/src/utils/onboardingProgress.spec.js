@@ -20,6 +20,14 @@ describe("nextOnboardingStep", () => {
     expect(nextOnboardingStep({ ...completeProfile, bio: null })).toBe(4);
   });
 
+  it("does not require roommate fields for an active landlord", () => {
+    const landlordProfile = {
+      firstName: "Ana", lastName: "López", birthDate: "2000-01-01", occupation: "Diseñadora",
+      housingPreferences: null, lifestyle: null, roommatePreferences: null, preferredZones: [],
+    };
+    expect(nextOnboardingStep(landlordProfile, { activeMode: "landlord" })).toBeNull();
+  });
+
   it("hydrates the authenticated user's draft from persisted data", () => {
     expect(draftFromProfile(completeProfile, { email: "ana@example.com" })).toMatchObject({
       correo: "ana@example.com", firstName: "Ana", cityId: "city-1", zoneIds: ["zone-1"], presupuestoMin: 5000,

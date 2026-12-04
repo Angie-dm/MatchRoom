@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import StepFooter from "../../components/StepFooter";
 import StepHeader from "../../components/StepHeader";
@@ -12,6 +12,10 @@ export default function StepRoutine() {
   const { data, update } = useOnboarding();
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (data.mode === "landlord") navigate("/registro/1", { replace: true });
+  }, [data.mode, navigate]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();

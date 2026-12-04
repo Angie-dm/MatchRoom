@@ -26,8 +26,7 @@ function toCard(profile, index) {
       Number.isFinite(Number(lifestyle.cleanlinessLevel)) ? `Limpieza ${lifestyle.cleanlinessLevel}/5` : null,
     ].filter(Boolean),
     presupuesto: Number(housing.budgetMax),
-    // photoAssetId indicates an uploaded asset, not an identity verification.
-    verificado: false,
+    verificado: Boolean(profile.documentValidationValid),
     tono: gradients[index % gradients.length],
   };
 }

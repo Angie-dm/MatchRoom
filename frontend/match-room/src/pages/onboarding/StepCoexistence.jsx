@@ -1,5 +1,5 @@
 import { Sparkles } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import StepFooter from "../../components/StepFooter";
 import StepHeader from "../../components/StepHeader";
@@ -19,6 +19,10 @@ export default function StepCoexistence() {
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
   const { refreshSession } = useAuth();
+
+  useEffect(() => {
+    if (data.mode === "landlord") navigate("/registro/1", { replace: true });
+  }, [data.mode, navigate]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -58,7 +62,8 @@ export default function StepCoexistence() {
         exclusiveCriteria: data.exclusiveCriteria,
       });
       await profileService.patchMe({ bio: data.espacio });
-      const { nextStep } = await getOnboardingState();
+      const activeUser = user?.activeMode === "seeker" ? user : await authService.updateMode("seeker");
+      const { nextStep } = await getOnboardingState(activeUser);
       if (nextStep) throw new Error(`Aún falta completar el paso ${nextStep}.`);
       reset();
       navigate("/explorar");

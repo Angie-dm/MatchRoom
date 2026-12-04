@@ -4,8 +4,9 @@ const hasValue = (value) => value !== null && value !== undefined && value !== "
 // This deliberately represents only the four screens of this onboarding.
 // It does not use the global profile percentage, which includes data this flow
 // does not collect (for example, phone, photo and amenities).
-export function nextOnboardingStep(profile) {
+export function nextOnboardingStep(profile, user) {
   if (!profile || ![profile.firstName, profile.lastName, profile.birthDate, profile.occupation].every(hasText)) return 1;
+  if (user?.activeMode === "landlord") return null;
 
   const housing = profile.housingPreferences;
   if (!profile.cityId || !profile.preferredZones?.length || !hasValue(housing?.budgetMin) || !hasValue(housing?.budgetMax) || !hasText(housing?.moveInDate)) return 2;
@@ -27,6 +28,7 @@ export function draftFromProfile(profile, user) {
 
   return {
     proveedor: "sesion",
+    mode: user?.activeMode ?? "seeker",
     correo: user.email,
     firstName: profile?.firstName ?? user.firstName ?? "",
     lastName: profile?.lastName ?? user.lastName ?? "",

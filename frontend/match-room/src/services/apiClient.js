@@ -5,10 +5,11 @@ export const API_URL = (configuredUrl || (import.meta.env.DEV ? "http://localhos
 const REQUEST_TIMEOUT_MS = 15_000;
 
 export class ApiError extends Error {
-  constructor(message, status = 0) {
+  constructor(message, status = 0, retryAfterSeconds = null) {
     super(message);
     this.name = "ApiError";
     this.status = status;
+    this.retryAfterSeconds = retryAfterSeconds;
   }
 }
 
@@ -16,9 +17,9 @@ export async function request(path, options = {}) {
   if (!API_URL) {
     throw new ApiError("Esta versión no está conectada a un servidor.");
   }
-  const { signal: callerSignal, ...fetchOptions } = options;
+  const { signal: callerSignal, timeoutMs = REQUEST_TIMEOUT_MS, ...fetchOptions } = options;
   const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort("timeout"), REQUEST_TIMEOUT_MS);
+  const timeout = window.setTimeout(() => controller.abort("timeout"), timeoutMs);
   const abortFromCaller = () => controller.abort(callerSignal?.reason);
   callerSignal?.addEventListener("abort", abortFromCaller, { once: true });
 
@@ -56,7 +57,12 @@ export async function request(path, options = {}) {
       502: "El servicio no está disponible por ahora.",
       503: "El servicio no está disponible por ahora.",
     };
-    throw new ApiError(publicMessages[response.status] || "No pudimos completar la solicitud.", response.status);
+    const retryAfter = Number(response.headers.get("Retry-After"));
+    throw new ApiError(
+      publicMessages[response.status] || "No pudimos completar la solicitud.",
+      response.status,
+      Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : null,
+    );
   }
   return body;
 }

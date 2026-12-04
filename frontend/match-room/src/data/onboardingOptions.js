@@ -5,6 +5,10 @@ export const STEPS = [
   { id: 4, label: "Mascotas y convivencia" },
 ];
 
+export const LANDLORD_STEPS = [
+  { id: 1, label: "Datos básicos" },
+];
+
 export const OPTIONS = {
   jornada: [{ value: "morning", label: "Mañana" }, { value: "afternoon", label: "Tarde" }, { value: "night", label: "Noche" }, { value: "remote", label: "Trabajo remoto" }, { value: "flexible", label: "Flexible o híbrido" }],
   descanso: [{ value: "early", label: "Temprano" }, { value: "regular", label: "Horario regular" }, { value: "late", label: "Tarde o noche" }],

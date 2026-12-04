@@ -1,4 +1,4 @@
-import { ArrowUpRight, BadgeCheck, Heart, MapPin, Sparkles } from "lucide-react";
+import { ArrowUpRight, Heart, MapPin, ShieldCheck, Sparkles } from "lucide-react";
 import { initials } from "../utils/initials";
 import { Link } from "react-router-dom";
 
@@ -38,7 +38,7 @@ export default function ProfileCard({ perfil, favorito, onToggleFavorito, action
           <h3 className="font-display text-lg font-semibold">
             {nombre}{Number.isFinite(edad) ? `, ${edad}` : ""}
           </h3>
-          {verificado && <BadgeCheck size={17} className="shrink-0 text-brand-500" aria-label="Perfil verificado" />}
+          {verificado && <ShieldCheck size={17} className="shrink-0 text-emerald-600" aria-label="Mayoría de edad validada mediante INE" />}
         </div>
         <p className="mt-0.5 text-sm text-muted">{ocupacion}</p>
         <p className="mt-1 flex items-center gap-1.5 text-sm text-muted">
