@@ -7,12 +7,16 @@ describe("sessionIdentity", () => {
       id: "account-1",
       email: "person@example.com",
       activeMode: "seeker",
+      landlordEnabled: false,
+      emailVerified: true,
       firstName: "Ana",
       lastName: "López",
     } })).toEqual({
       id: "account-1",
       email: "person@example.com",
       activeMode: "seeker",
+      landlordEnabled: false,
+      emailVerified: true,
       firstName: "Ana",
       lastName: "López",
     });

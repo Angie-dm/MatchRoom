@@ -1,5 +1,5 @@
-import { CircleCheck, RefreshCw, X } from "lucide-react";
-import { useEffect } from "react";
+import { CircleCheck, Download, RefreshCw, X } from "lucide-react";
+import { useEffect, useState } from "react";
 import { useRegisterSW } from "virtual:pwa-register/react";
 import { updateAppShellMetadata } from "../services/appShellStorage";
 
@@ -9,6 +9,9 @@ export default function PwaPrompt() {
     needRefresh: [needRefresh, setNeedRefresh],
     updateServiceWorker,
   } = useRegisterSW();
+  const [hideAppleInstallHelp, setHideAppleInstallHelp] = useState(false);
+  const isAppleMobileBrowser = /iPad|iPhone|iPod/.test(navigator.userAgent)
+    && !window.matchMedia?.("(display-mode: standalone)").matches;
 
   useEffect(() => {
     if (!offlineReady) return;
@@ -24,7 +27,8 @@ export default function PwaPrompt() {
     if (needRefresh) updateAppShellMetadata({ updateAvailableAt: Date.now() });
   }, [needRefresh]);
 
-  if (!offlineReady && !needRefresh) return null;
+  const showAppleInstallHelp = isAppleMobileBrowser && !hideAppleInstallHelp && !offlineReady && !needRefresh;
+  if (!offlineReady && !needRefresh && !showAppleInstallHelp) return null;
 
   return (
     <div
@@ -55,7 +59,7 @@ export default function PwaPrompt() {
             </div>
           </div>
         </div>
-      ) : (
+      ) : offlineReady ? (
         <div className="flex items-start gap-3">
           <CircleCheck size={20} className="mt-0.5 shrink-0 text-emerald-600" aria-hidden="true" />
           <div className="min-w-0 flex-1">
@@ -70,6 +74,15 @@ export default function PwaPrompt() {
           >
             <X size={16} aria-hidden="true" />
           </button>
+        </div>
+      ) : (
+        <div className="flex items-start gap-3">
+          <Download size={20} className="mt-0.5 shrink-0 text-brand-500" aria-hidden="true" />
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold">Instala Match Room</p>
+            <p className="mt-0.5 text-xs text-muted">En Safari, abre Compartir y elige “Agregar a pantalla de inicio”.</p>
+          </div>
+          <button type="button" aria-label="Cerrar instrucciones de instalación" onClick={() => setHideAppleInstallHelp(true)} className="grid size-8 place-items-center rounded-lg text-muted transition hover:bg-brand-50"><X size={16} aria-hidden="true" /></button>
         </div>
       )}
     </div>

@@ -1,211 +1,23 @@
-import {
-  ArrowLeft, Bath, BedDouble, Check, CookingPot, Droplets, Flag, Heart, Images, Laptop, MapPin,
-  MessageCircle, ShieldCheck, Sofa, Sparkles, Users, WashingMachine, Wifi, Zap,
-} from "lucide-react";
-import { useState } from "react";
+import "leaflet/dist/leaflet.css";
+import { ArrowLeft, Bath, BedDouble, Building2, MapPin, MessageCircle, ShieldCheck, Sofa } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Circle, CircleMarker, MapContainer, TileLayer } from "react-leaflet";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import PersonAvatar from "../components/PersonAvatar";
 import Button from "../components/ui/Button";
-import { PERFILES } from "../data/mockProfiles";
-import { ESPACIOS } from "../data/mockSpaces";
-import { formatFecha, formatMoney } from "../utils/format";
+import { chatService } from "../services/chatService";
+import { propertyService } from "../services/propertyService";
 
-const INCLUYE = {
-  wifi: [Wifi, "Wi-Fi de alta velocidad"],
-  agua: [Droplets, "Agua y gas"],
-  luz: [Zap, "Electricidad"],
-  lavadora: [WashingMachine, "Lavadora"],
-  cocina: [CookingPot, "Cocina equipada"],
-  trabajo: [Laptop, "Área de trabajo"],
-};
-const CHIP_ICONOS = [BedDouble, Bath, Users, Sofa];
-const card = "rounded-3xl border border-line/70 bg-white p-5 shadow-sm sm:p-6";
+const money = (value, currency = "MXN") => Number.isFinite(Number(value)) ? `$${Number(value).toLocaleString("es-MX")} ${currency}` : "Sin especificar";
+function date(value) { if (!/^\d{4}-\d{2}-\d{2}$/.test(value ?? "")) return "Disponibilidad por confirmar"; const [year, month, day] = value.split("-").map(Number); const parsed = new Date(year, month - 1, day); return parsed.getFullYear() === year && parsed.getMonth() === month - 1 && parsed.getDate() === day ? new Intl.DateTimeFormat("es-MX", { day: "numeric", month: "long", year: "numeric" }).format(parsed) : "Disponibilidad por confirmar"; }
 
 export default function DetalleEspacio() {
-  const { id } = useParams();
-  const navigate = useNavigate();
-  const [guardado, setGuardado] = useState(false);
-  const espacio = ESPACIOS.find((e) => e.id === Number(id));
-
-  if (!espacio) {
-    return (
-      <div className="grid animate-fade-up place-items-center py-24 text-center">
-        <h1 className="font-display text-2xl font-semibold">No encontramos este espacio</h1>
-        <p className="mt-2 text-sm text-muted">Puede que ya no esté disponible.</p>
-        <Link to="/alojamientos" className="mt-5 text-sm font-semibold text-brand-700 hover:underline">
-          Volver a alojamientos
-        </Link>
-      </div>
-    );
-  }
-
-  const { titulo, zona, tipo, tipoLabel, precio, servicios, descripcion, chips, incluye, acuerdos, ubicacion, desde, estanciaMin, fotos, foto, tono } = espacio;
-  const anfitrion = PERFILES.find((p) => p.id === espacio.anfitrionId);
-  const primerNombre = anfitrion?.nombre.split(" ")[0] ?? "la persona";
-  const Icono = tipo === "habitacion" ? BedDouble : Sofa;
-
-  return (
-    <div>
-      <Link to="/alojamientos" className="inline-flex items-center gap-2 text-sm text-muted transition hover:text-brand-700">
-        <ArrowLeft size={16} aria-hidden="true" />
-        Volver a alojamientos
-      </Link>
-
-      <header className="mt-4 animate-fade-up">
-        <h1 className="font-display text-2xl leading-tight font-semibold sm:text-3xl lg:text-4xl">{titulo}</h1>
-        <p className="mt-2 text-[15px] text-muted">
-          {tipo === "habitacion" ? "Habitación privada en departamento compartido" : tipoLabel} · Ciudad de México
-        </p>
-      </header>
-
-      {/* Galería */}
-      <section aria-label="Fotos del espacio" className="mt-5 grid h-64 animate-fade-up grid-cols-3 grid-rows-2 gap-2.5 sm:h-96 sm:gap-3">
-        <div
-          className={`col-span-2 row-span-2 grid place-items-center rounded-3xl bg-linear-to-br ${tono}`}
-          style={foto ? { backgroundImage: `url(${foto})`, backgroundSize: "cover", backgroundPosition: "center" } : undefined}
-        >
-          {!foto && <Icono size={72} strokeWidth={1.3} className="text-white/80" aria-hidden="true" />}
-        </div>
-        <div className="rounded-3xl bg-linear-to-br from-brand-100 to-brand-500/40" />
-        <div className="relative rounded-3xl bg-linear-to-br from-pink-200 to-brand-100">
-          <button
-            type="button"
-            className="absolute right-2.5 bottom-2.5 inline-flex items-center gap-1.5 rounded-xl bg-white/95 px-3 py-2 text-xs font-semibold text-brand-700 shadow transition active:scale-95 sm:right-3 sm:bottom-3"
-          >
-            <Images size={14} aria-hidden="true" />
-            Ver las {fotos} fotos
-          </button>
-        </div>
-      </section>
-
-      <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_340px] lg:items-start">
-        {/* Contenido (en celular va después del precio) */}
-        <div className="order-2 flex flex-col gap-8 lg:order-1">
-          {anfitrion && (
-            <section>
-              <div className="flex flex-wrap items-center gap-3">
-                <PersonAvatar perfil={anfitrion} size="size-12" />
-                <div className="min-w-0 flex-1">
-                  <p className="font-semibold">Comparte con {anfitrion.nombre}</p>
-                  <p className="text-sm text-muted">
-                    {anfitrion.edad} años · {anfitrion.ocupacion}
-                  </p>
-                </div>
-                <Link
-                  to={`/explorar/${anfitrion.id}`}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-brand-500/30 bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-700"
-                >
-                  <Sparkles size={12} aria-hidden="true" />
-                  {anfitrion.compat}% compatible
-                </Link>
-              </div>
-              <ul className="mt-4 flex flex-wrap gap-2">
-                {chips.map((chip, i) => {
-                  const Icon = CHIP_ICONOS[i] ?? Sofa;
-                  return (
-                    <li key={chip} className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-3.5 py-1.5 text-sm text-muted">
-                      <Icon size={14} aria-hidden="true" />
-                      {chip}
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          )}
-
-          <section>
-            <h2 className="font-display text-xl font-semibold">Luz, calma y una buena compañía</h2>
-            <p className="mt-3 text-[15px] leading-relaxed text-muted">{descripcion}</p>
-          </section>
-
-          <section>
-            <h2 className="font-display text-xl font-semibold">Lo que incluye tu renta</h2>
-            <ul className="mt-4 grid gap-x-8 gap-y-3.5 sm:grid-cols-2">
-              {incluye.map((key) => {
-                const [Icon, label] = INCLUYE[key];
-                return (
-                  <li key={key} className="flex items-center gap-3 text-sm">
-                    <Icon size={18} className="shrink-0 text-brand-500" aria-hidden="true" />
-                    {label}
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-
-          <section>
-            <h2 className="font-display text-xl font-semibold">Convivencia con acuerdos claros</h2>
-            <ul className="mt-4 flex flex-col gap-3">
-              {acuerdos.map((a) => (
-                <li key={a} className="flex items-start gap-3 text-sm text-muted">
-                  <Check size={16} className="mt-0.5 shrink-0 text-brand-500" aria-hidden="true" />
-                  {a}
-                </li>
-              ))}
-            </ul>
-          </section>
-
-          <section className={card}>
-            <h2 className="flex items-center gap-2 font-semibold">
-              <MapPin size={18} className="text-brand-500" aria-hidden="true" />
-              {zona}
-            </h2>
-            <p className="mt-3 text-sm leading-relaxed text-muted">{ubicacion}</p>
-            <p className="mt-3 text-xs text-muted">
-              Por seguridad, no mostramos el domicilio exacto. Acuerda una visita directamente con {primerNombre}.
-            </p>
-          </section>
-
-          <button type="button" className="inline-flex items-center gap-1.5 self-start text-xs text-muted transition hover:text-brand-700">
-            <Flag size={14} aria-hidden="true" />
-            Reportar este anuncio
-          </button>
-        </div>
-
-        {/* Precio y acciones (en celular va arriba) */}
-        <aside className="order-1 flex flex-col gap-4 lg:sticky lg:top-24 lg:order-2">
-          <section className={`${card} animate-fade-up shadow-lg shadow-brand-500/10`}>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
-              <span className="size-1.5 rounded-full bg-emerald-500" />
-              Disponible desde el {formatFecha(desde)}
-            </span>
-            <p className="mt-4 font-display text-4xl font-semibold">{formatMoney(precio)}</p>
-            <p className="text-sm text-muted">MXN al mes{servicios ? " · Servicios incluidos" : ""}</p>
-
-            <dl className="mt-4 divide-y divide-line/60 border-t border-line/60 text-sm">
-              <div className="flex items-center justify-between py-3">
-                <dt className="text-muted">Depósito reembolsable</dt>
-                <dd className="font-semibold">{formatMoney(precio)} MXN</dd>
-              </div>
-              <div className="flex items-center justify-between py-3">
-                <dt className="text-muted">Estancia mínima</dt>
-                <dd className="font-semibold">{estanciaMin} meses</dd>
-              </div>
-            </dl>
-
-            <div className="mt-2 flex flex-col gap-3">
-              <Button icon={MessageCircle} onClick={() => navigate(`/mensajes/${espacio.anfitrionId}`)}>
-                Contactar a {primerNombre}
-              </Button>
-              <Button variant="secondary" aria-pressed={guardado} onClick={() => setGuardado((v) => !v)}>
-                <Heart size={18} className={guardado ? "animate-pop fill-pink-500 text-pink-500" : ""} aria-hidden="true" />
-                {guardado ? "Espacio guardado" : "Guardar espacio"}
-              </Button>
-              <p className="text-center text-xs text-muted">Sin cobros desde la plataforma</p>
-            </div>
-          </section>
-
-          <section className="flex gap-3 rounded-3xl border border-line/70 bg-brand-100/70 p-5">
-            <ShieldCheck size={20} className="mt-0.5 shrink-0 text-brand-700" aria-hidden="true" />
-            <div>
-              <p className="text-sm font-semibold text-brand-700">Tu tranquilidad va primero.</p>
-              <p className="mt-1 text-sm text-muted">
-                Conoce el espacio antes de transferir dinero. Mantén la conversación aquí.
-              </p>
-            </div>
-          </section>
-        </aside>
-      </div>
-    </div>
-  );
+  const { id } = useParams(); const navigate = useNavigate(); const [property, setProperty] = useState(null); const [ownership, setOwnership] = useState("checking"); const [error, setError] = useState(""); const [contacting, setContacting] = useState(false);
+  useEffect(() => { let alive = true; propertyService.detail(id).then((result) => alive && setProperty(result)).catch((requestError) => alive && setError(requestError.message || "No pudimos cargar este anuncio.")); propertyService.mineDetail(id).then((result) => { if (alive) { setOwnership("owner"); setProperty(result); } }).catch(() => { if (alive) setOwnership("visitor"); }); return () => { alive = false; }; }, [id]);
+  const contact = async () => { setContacting(true); setError(""); try { const conversation = await chatService.startRental(id); navigate(`/mensajes/${conversation.id}`); } catch (requestError) { setError(requestError.message || "No pudimos iniciar la conversación con el arrendador."); } finally { setContacting(false); } };
+  if (!property || ownership === "checking") return error ? <div className="py-20 text-center"><p>{error}</p></div> : <div className="h-72 animate-pulse rounded-3xl bg-brand-100" />;
+  const own = ownership === "owner"; const mapPoint = property.locationPublic ? [property.locationPublic.latitude, property.locationPublic.longitude] : null; const Icon = property.propertyType === "room" ? BedDouble : Building2;
+  return <div><Link to="/alojamientos" className="inline-flex items-center gap-2 text-sm text-muted"><ArrowLeft size={16} />Volver a alojamientos</Link><header className="mt-4"><span className="rounded-full bg-brand-100 px-3 py-1 text-xs font-semibold text-brand-700">{property.propertyType === "room" ? "Habitación" : "Departamento"}</span>{own && <span className="ml-2 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">Tu publicación</span>}<h1 className="mt-3 font-display text-3xl font-semibold">{property.title || "Espacio sin título"}</h1><p className="mt-2 flex gap-2 text-sm text-muted"><MapPin size={16} />{property.zoneName || property.cityName || "Ubicación sin especificar"}</p></header>{error && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}<div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]"><main className="space-y-5"><Card title="Galería"><div className="grid min-h-56 place-items-center rounded-2xl bg-brand-100 text-brand-700"><Icon size={52} /><p className="-mt-12 text-sm">Este anuncio no tiene fotografías públicas disponibles.</p></div></Card><Card title="Sobre este espacio"><p className="whitespace-pre-wrap text-muted">{property.description || "La persona anfitriona no agregó una descripción."}</p></Card><Card title="Características"><div className="grid gap-3 sm:grid-cols-3"><Feature icon={BedDouble} label="Habitaciones" value={property.bedrooms ?? "No especificado"} /><Feature icon={Bath} label="Baños" value={property.bathrooms ?? "No especificado"} /><Feature icon={Sofa} label="Contrato mínimo" value={property.minContractMonths == null ? "No especificado" : `${property.minContractMonths} meses`} /></div></Card><Card title="Amenidades">{property.amenities?.length ? <div className="flex flex-wrap gap-2">{property.amenities.map((amenity) => <span key={amenity.id} className="rounded-full bg-brand-100 px-3 py-1 text-sm text-brand-700">{amenity.name}</span>)}</div> : <p className="text-sm text-muted">No hay amenidades registradas.</p>}</Card><Card title="Ubicación del alojamiento">{mapPoint ? <><div className="overflow-hidden rounded-2xl border border-brand-100"><MapContainer center={mapPoint} zoom={14} scrollWheelZoom className="h-72 w-full"><TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" /><Circle center={mapPoint} radius={500} pathOptions={{ color: "#7c3aed", fillColor: "#7c3aed", fillOpacity: .14 }} /><CircleMarker center={mapPoint} radius={7} pathOptions={{ color: "#7c3aed", fillColor: "#7c3aed", fillOpacity: 1 }} /></MapContainer></div><p className="mt-3 text-sm text-muted">{property.cityName || ""}{property.cityName && property.zoneName ? " · " : ""}{property.zoneName || ""}. La zona mostrada es aproximada.</p></> : <p className="text-sm text-muted">Ubicación aproximada no disponible.</p>}</Card></main><aside className="h-fit space-y-5 lg:sticky lg:top-24"><Card title="Resumen"><p className="font-display text-3xl font-semibold">{money(property.rentAmount, property.currency)}</p><p className="text-sm text-muted">por mes</p><dl className="mt-4 divide-y divide-line/60 border-y border-line/60 text-sm"><Row label="Disponible desde" value={date(property.availableFrom)} /><Row label="Amueblado" value={property.furnished ? "Sí" : "No especificado"} /><Row label="Mascotas" value={property.petsAllowed ? "Aceptadas" : "No especificado"} /></dl>{own ? <div className="mt-5 flex gap-3"><Link to={`/mis-propiedades/${property.id}/editar`} className="rounded-xl bg-brand-500 px-4 py-2 text-sm font-semibold text-white">Editar publicación</Link><Link to="/mis-propiedades" className="rounded-xl border border-line px-4 py-2 text-sm font-semibold">Administrar</Link></div> : <Button className="mt-5 w-full" icon={MessageCircle} disabled={contacting} onClick={contact}>{contacting ? "Abriendo conversación…" : "Contactar arrendador"}</Button>}</Card><div className="flex gap-3 rounded-2xl bg-brand-50 p-4 text-xs text-muted"><ShieldCheck size={18} className="shrink-0 text-brand-700" />El servidor valida la sesión, disponibilidad y propiedad antes de crear una conversación.</div></aside></div></div>;
 }
+function Card({ title, children }) { return <section className="rounded-3xl border border-line/70 bg-white p-6 shadow-sm"><h2 className="mb-3 font-display text-xl font-semibold">{title}</h2>{children}</section>; }
+function Feature({ icon: Icon, label, value }) { return <div className="rounded-2xl bg-brand-50 p-4"><Icon size={18} className="text-brand-700" /><p className="mt-2 text-xs text-muted">{label}</p><p className="font-semibold">{value}</p></div>; }
+function Row({ label, value }) { return <div className="flex justify-between gap-4 py-3"><dt className="text-muted">{label}</dt><dd className="text-right font-semibold">{value}</dd></div>; }

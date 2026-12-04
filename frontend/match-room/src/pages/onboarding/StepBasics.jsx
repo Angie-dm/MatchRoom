@@ -3,8 +3,8 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import StepFooter from "../../components/StepFooter";
 import StepHeader from "../../components/StepHeader";
-import Checkbox from "../../components/ui/Checkbox";
 import Input from "../../components/ui/Input";
+import LegalConsent from "../../components/LegalConsent";
 import { useOnboarding } from "../../hooks/useOnboarding";
 import { authService } from "../../services/authService";
 import { profileService } from "../../services/profileService";
@@ -12,7 +12,7 @@ import { useAuth } from "../../hooks/useAuth";
 
 export default function StepBasics() {
   const navigate = useNavigate();
-  const { data, update } = useOnboarding();
+  const { data, update, reset } = useOnboarding();
   const { user, refreshSession } = useAuth();
   const [errors, setErrors] = useState({});
   const [confirmacion, setConfirmacion] = useState("");
@@ -50,7 +50,15 @@ export default function StepBasics() {
         birthDate: data.birthDate,
         occupation: data.ocupacion,
       });
-      navigate("/registro/2");
+      if (data.mode === "landlord") {
+        if (!sessionUser.landlordEnabled) await authService.enableLandlord();
+        await authService.acceptLegal();
+        await refreshSession();
+        reset();
+        navigate("/mis-propiedades");
+      } else {
+        navigate("/registro/2");
+      }
     } catch (error) {
       setErrors({ form: error.message || "No pudimos guardar tus datos." });
     } finally { setLoading(false); }
@@ -61,6 +69,18 @@ export default function StepBasics() {
     <form onSubmit={handleSubmit} noValidate>
       <StepHeader title="Empecemos por conocerte." subtitle="Cuéntanos un poco de ti. Lo demás lo construimos juntos." />
       <div className="flex flex-col gap-4">
+        <fieldset>
+          <legend className="text-sm font-semibold">¿Qué quieres hacer en Match Room?</legend>
+          <div className="mt-2 grid gap-3 sm:grid-cols-2">
+            {[["seeker", "Busco alojamiento", "Completa tus preferencias para encontrar espacio y roomies."], ["landlord", "Ofrezco alojamiento", "Publicarás los datos del alojamiento después, desde Mis propiedades."]].map(([mode, title, description]) => (
+              <label key={mode} className={"cursor-pointer rounded-2xl border p-4 transition " + (data.mode === mode ? "border-brand-500 bg-brand-50" : "border-line bg-white")}>
+                <input className="sr-only" type="radio" name="mode" checked={data.mode === mode} onChange={() => update({ mode })} />
+                <span className="block text-sm font-semibold">{title}</span>
+                <span className="mt-1 block text-xs leading-5 text-muted">{description}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
         <div className="grid gap-4 sm:grid-cols-2">
           <Input label="Nombre(s)" name="firstName" autoComplete="given-name" error={errors.firstName} {...bind("firstName")} />
           <Input label="Apellidos" name="lastName" autoComplete="family-name" error={errors.lastName} {...bind("lastName")} />
@@ -115,9 +135,11 @@ export default function StepBasics() {
             />
           </>
         )}
-        <Checkbox checked={data.terminos} onChange={(e) => update({ terminos: e.target.checked })} error={errors.terminos}>
-          Acepto los términos de uso y el aviso de privacidad. Tengo al menos 18 años.
-        </Checkbox>
+        <LegalConsent
+          checked={data.terminos}
+          onChange={(e) => update({ terminos: e.target.checked })}
+          error={errors.terminos}
+        />
         {errors.form && <p className="text-xs text-red-600">{errors.form}</p>}
       </div>
       <StepFooter onBack={() => navigate("/login")} loading={loading} />

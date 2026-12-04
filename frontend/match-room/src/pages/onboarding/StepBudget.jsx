@@ -30,6 +30,10 @@ export default function StepBudget() {
     return () => controller.abort();
   }, []);
 
+  useEffect(() => {
+    if (data.mode === "landlord") navigate("/registro/1", { replace: true });
+  }, [data.mode, navigate]);
+
   const selectCity = (cityId) => update({ cityId, zoneIds: [] });
 
   const handleSubmit = async (event) => {

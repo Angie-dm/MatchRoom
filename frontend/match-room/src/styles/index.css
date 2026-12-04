@@ -2,7 +2,6 @@
 @import "@fontsource-variable/inter";
 @import "@fontsource/poppins/500.css";
 @import "@fontsource/poppins/600.css";
-
 @theme {
   --font-sans: "Inter Variable", system-ui, sans-serif;
   --font-display: "Poppins", sans-serif;
@@ -77,6 +76,13 @@
 .stagger > :nth-child(8) { animation-delay: 480ms; }
 .stagger > :nth-child(9) { animation-delay: 540ms; }
 
+.mr-card-interactive {
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 200ms ease, border-color 200ms ease;
+}
+.mr-card-interactive:hover { transform: translateY(-2px); box-shadow: 0 12px 24px rgb(91 33 182 / 12%); border-color: var(--color-brand-100); }
+.mr-nav-item { transition: color 180ms ease, background-color 180ms ease, transform 180ms ease; }
+.mr-nav-item:hover { transform: translateX(2px); }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
@@ -127,4 +133,49 @@ html {
 }
 body {
   overscroll-behavior-y: none; /* evita el rebote que se confunde con "recargar" en la app instalada */
+}
+
+/* Mi perfil: each column is an independent, naturally sized card stack. */
+.profile-layout {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 1.25rem;
+}
+
+.profile-column {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 1.25rem;
+}
+
+@media (max-width: 767px) {
+  .profile-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* The stored result is a documentary OCR check, not an identity certification. */
+.document-validation-current .document-validation-card > div:nth-child(3) > .grid,
+.document-validation-current .document-validation-card > div:nth-child(3) > button,
+.document-validation-current .document-validation-card > div:nth-child(3) > [role="status"],
+.document-validation-current .document-validation-card > div:nth-child(3) > [role="alert"] {
+  display: none;
+}
+
+.document-validation-current .document-validation-card > div:nth-child(3)::after {
+  content: "✓ Mayoría de edad validada mediante INE\A Las cuatro comprobaciones OCR coincidieron. Esta validación no certifica la autenticidad de la INE.";
+  white-space: pre-line;
+  display: block;
+  margin-top: 1rem;
+  border: 1px solid color-mix(in srgb, #10b981 30%, transparent);
+  border-radius: 1rem;
+  background: #ecfdf5;
+  padding: 1rem;
+  color: #047857;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.5;
 }

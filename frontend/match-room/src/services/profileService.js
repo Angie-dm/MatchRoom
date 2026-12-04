@@ -10,6 +10,7 @@ export const profileService = {
   putRoommatePreferences: (preferences) => request("/profiles/me/roommate-preferences", { method: "PUT", body: JSON.stringify(preferences) }),
   replacePreferredZones: (zoneIds) => request("/profiles/me/preferred-zones", { method: "PUT", body: JSON.stringify({ zoneIds }) }),
   cities: (options) => catalogPages("/catalog/cities", { ...options, cacheKey: "cities" }),
+  amenities: (options) => catalogPages("/catalog/amenities", { ...options, cacheKey: "amenities" }),
   zones: (cityId, options) => catalogPages(`/catalog/zones?cityId=${encodeURIComponent(cityId)}`, { ...options, cacheKey: `zones:${cityId}` }),
 };
 
@@ -31,7 +32,7 @@ async function catalogPages(path, { signal, cacheKey, onSource } = {}) {
       if (!response.data.length) break;
       page += 1;
     }
-    if (cacheKey) void writeCatalogCache(cacheKey, items);
+    if (cacheKey) await writeCatalogCache(cacheKey, items);
     onSource?.("network");
     return items;
   } catch (error) {

@@ -8,6 +8,7 @@ const OMIT = ["password"]; // la contraseña nunca se guarda
 
 const initialData = {
   proveedor: "correo", // "correo" | "google"
+  mode: "seeker", // "seeker" | "landlord"
   // 1. Datos básicos
   firstName: "",
   lastName: "",

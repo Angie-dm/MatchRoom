@@ -1,7 +1,7 @@
 import { profileService } from "./profileService";
 import { nextOnboardingStep } from "../utils/onboardingProgress";
 
-export async function getOnboardingState() {
+export async function getOnboardingState(user) {
   const [profile, completeness] = await Promise.all([
     profileService.me(),
     profileService.completeness(),
@@ -10,6 +10,6 @@ export async function getOnboardingState() {
   return {
     profile,
     completeness,
-    nextStep: nextOnboardingStep(profile),
+    nextStep: nextOnboardingStep(profile, user),
   };
 }

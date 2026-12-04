@@ -1,9 +1,11 @@
-import { ArrowUpRight, BadgeCheck, Heart, MapPin, Sparkles } from "lucide-react";
+import { ArrowUpRight, Heart, MapPin, ShieldCheck, Sparkles } from "lucide-react";
 import { initials } from "../utils/initials";
 import { Link } from "react-router-dom";
 
-export default function ProfileCard({ perfil, favorito, onToggleFavorito }) {
-  const { nombre, edad, ocupacion, zona, compat, tags, presupuesto, verificado, foto, tono } = perfil;
+export default function ProfileCard({ perfil, favorito, onToggleFavorito, actionLabel = "Guardar" }) {
+  const { nombre, edad, ocupacion, zona, compat, tags = [], presupuesto, verificado, foto, tono } = perfil;
+  const hasCompatibility = Number.isFinite(compat);
+  const hasBudget = Number.isFinite(presupuesto);
 
   return (
     <article className="group overflow-hidden rounded-3xl border border-line/70 bg-white shadow-sm transition duration-300 hover:-translate-y-1 hover:shadow-xl hover:shadow-brand-500/15">
@@ -16,14 +18,14 @@ export default function ProfileCard({ perfil, favorito, onToggleFavorito }) {
             {initials(nombre)}
           </span>
         )}
-        <span className="absolute top-3 left-3 inline-flex items-center gap-1 rounded-full bg-white/95 px-2.5 py-1 text-xs font-semibold text-brand-700 shadow-sm">
+        {hasCompatibility && <span className="absolute top-3 left-3 inline-flex items-center gap-1 rounded-full bg-white/95 px-2.5 py-1 text-xs font-semibold text-brand-700 shadow-sm">
           <Sparkles size={12} aria-hidden="true" />
           {compat}% compatible
-        </span>
+        </span>}
         <button
           type="button"
           aria-pressed={favorito}
-          aria-label={favorito ? `Quitar a ${nombre} de favoritos` : `Guardar a ${nombre} en favoritos`}
+          aria-label={favorito ? `Quitar ${actionLabel.toLowerCase()} de ${nombre}` : `${actionLabel} a ${nombre}`}
           onClick={onToggleFavorito}
           className="absolute top-3 right-3 grid size-9 place-items-center rounded-full bg-white/95 shadow-sm transition active:scale-90"
         >
@@ -34,14 +36,14 @@ export default function ProfileCard({ perfil, favorito, onToggleFavorito }) {
       <div className="p-4 sm:p-5">
         <div className="flex items-center gap-1.5">
           <h3 className="font-display text-lg font-semibold">
-            {nombre}, {edad}
+            {nombre}{Number.isFinite(edad) ? `, ${edad}` : ""}
           </h3>
-          {verificado && <BadgeCheck size={17} className="shrink-0 text-brand-500" aria-label="Perfil verificado" />}
+          {verificado && <ShieldCheck size={17} className="shrink-0 text-emerald-600" aria-label="Mayoría de edad validada mediante INE" />}
         </div>
         <p className="mt-0.5 text-sm text-muted">{ocupacion}</p>
         <p className="mt-1 flex items-center gap-1.5 text-sm text-muted">
           <MapPin size={14} className="shrink-0" aria-hidden="true" />
-          {zona}
+            {zona || "Ubicación sin especificar"}
         </p>
 
         <ul className="mt-3 flex flex-wrap gap-1.5">
@@ -56,7 +58,7 @@ export default function ProfileCard({ perfil, favorito, onToggleFavorito }) {
           <div>
             <p className="text-xs text-muted">Presupuesto mensual</p>
             <p className="font-display text-xl font-semibold">
-              ${presupuesto.toLocaleString("es-MX")} <span className="text-xs font-normal text-muted">MXN</span>
+              {hasBudget ? `$${presupuesto.toLocaleString("es-MX")}` : "Sin especificar"} {hasBudget && <span className="text-xs font-normal text-muted">MXN</span>}
             </p>
           </div>
           <Link

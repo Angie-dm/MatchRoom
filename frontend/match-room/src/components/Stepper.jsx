@@ -1,10 +1,10 @@
 import { ArrowLeft, Check } from "lucide-react";
 import { STEPS } from "../data/onboardingOptions";
 
-export default function Stepper({ current }) {
+export default function Stepper({ current, steps = STEPS }) {
   return (
     <ol className="flex flex-col gap-2.5">
-      {STEPS.map(({ id, label }) => {
+      {steps.map(({ id, label }) => {
         const done = id < current;
         const active = id === current;
         return (

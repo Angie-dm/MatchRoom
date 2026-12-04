@@ -6,18 +6,21 @@ export function useCurrentUser() {
   const nombre = identityDisplayName(user);
 
   return {
+    id: user?.id ?? null,
     nombre,
     email: user?.email || "",
     primerNombre: nombre.split(" ")[0],
-    ciudad: "Ciudad de México",
+    ciudad: "Ubicación sin especificar",
     zonas: [],
-    presupuestoMin: 5000,
-    presupuestoMax: 10000,
+    presupuestoMin: null,
+    presupuestoMax: null,
     perfilPct: 0,
     isAuthenticated: status === "authenticated" || status === "demo",
     isLoading: status === "loading",
     sessionUnavailable: status === "unavailable",
     isDemo: status === "demo",
+    activeMode: user?.activeMode ?? "seeker",
+    landlordEnabled: Boolean(user?.landlordEnabled),
     refreshSession,
   };
 }

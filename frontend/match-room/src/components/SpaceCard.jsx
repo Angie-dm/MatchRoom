@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 export default function SpaceCard({ espacio, favorito, onToggleFavorito }) {
   const { id, titulo, zona, tipo, tipoLabel, personas, extras, precio, disponible, foto, tono } = espacio;
   const Icon = tipo === "habitacion" ? BedDouble : Building2;
+  const hasPrice = Number.isFinite(precio);
 
   return (
     <article className="group overflow-hidden rounded-3xl border border-line/70 bg-white shadow-sm transition duration-300 hover:-translate-y-1 hover:shadow-xl hover:shadow-brand-500/15">
@@ -23,7 +24,7 @@ export default function SpaceCard({ espacio, favorito, onToggleFavorito }) {
           <CalendarDays size={12} aria-hidden="true" />
           Disponible en {disponible}
         </span>
-        <button
+        {onToggleFavorito && <button
           type="button"
           aria-pressed={favorito}
           aria-label={favorito ? `Quitar ${titulo} de favoritos` : `Guardar ${titulo} en favoritos`}
@@ -31,7 +32,7 @@ export default function SpaceCard({ espacio, favorito, onToggleFavorito }) {
           className="absolute top-3 right-3 grid size-9 place-items-center rounded-full bg-white/95 shadow-sm transition active:scale-90"
         >
           <Heart size={17} className={favorito ? "animate-pop fill-pink-500 text-pink-500" : "text-muted"} aria-hidden="true" />
-        </button>
+        </button>}
       </div>
 
       <div className="p-4 sm:p-5">
@@ -47,8 +48,8 @@ export default function SpaceCard({ espacio, favorito, onToggleFavorito }) {
 
         <div className="mt-4 flex items-end justify-between border-t border-line/60 pt-4">
           <div>
-            <p className="font-display text-xl font-semibold">${precio.toLocaleString("es-MX")}</p>
-            <p className="text-xs text-muted">MXN / mes</p>
+          <p className="font-display text-xl font-semibold">{hasPrice ? `$${precio.toLocaleString("es-MX")}` : "Sin especificar"}</p>
+          {hasPrice && <p className="text-xs text-muted">MXN / mes</p>}
           </div>
           <Link
             to={`/alojamientos/${id}`}
