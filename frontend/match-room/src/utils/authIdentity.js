@@ -13,6 +13,7 @@ export function sessionIdentity(response) {
     activeMode: user.activeMode,
     landlordEnabled: Boolean(user.landlordEnabled),
     emailVerified: Boolean(user.emailVerified),
+    identityVerified: Boolean(user.identityVerified),
     firstName: optionalText(user.firstName),
     lastName: optionalText(user.lastName),
   };

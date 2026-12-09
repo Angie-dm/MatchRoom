@@ -26,7 +26,8 @@ function toCard(profile, index) {
       Number.isFinite(Number(lifestyle.cleanlinessLevel)) ? `Limpieza ${lifestyle.cleanlinessLevel}/5` : null,
     ].filter(Boolean),
     presupuesto: Number(housing.budgetMax),
-    verificado: Boolean(profile.documentValidationValid),
+    emailVerified: Boolean(profile.emailVerified),
+    identityVerified: Boolean(profile.identityVerified),
     tono: gradients[index % gradients.length],
   };
 }
