@@ -1,5 +1,5 @@
 import { Bell, Building2, CircleHelp, Compass, Download, Heart, MapPin, MessageCircle, Plus, Sparkles, User } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import Avatar from "../components/Avatar";
 import Logo from "../components/Logo";
@@ -11,6 +11,8 @@ import { notificationsService } from "../services/notificationsService";
 import { chatService } from "../services/chatService";
 import { connectChatSocket, subscribeChatEvents } from "../services/chatSocket";
 import { pushService } from "../services/pushService";
+import { profileService } from "../services/profileService";
+import { mediaService } from "../services/mediaService";
 
 const ROOMIE_NAV = [
   { to: "/explorar", label: "Explorar", icon: Compass },
@@ -70,9 +72,37 @@ export default function AppLayout() {
   const [unreadCount, setUnreadCount] = useState(0);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [messageUnreadCount, setMessageUnreadCount] = useState(0);
+  const [profilePhoto, setProfilePhoto] = useState({ userId: null, url: "" });
+  const profilePhotoRequest = useRef(0);
+  const profilePhotoUrl = user.isAuthenticated && !user.isDemo && profilePhoto.userId === user.id
+    ? profilePhoto.url
+    : "";
   const navigation = navigationFor(user.activeMode);
   const desktopGroups = navigation.groups;
   const mobileNav = navigation.mobile;
+
+  useEffect(() => {
+    const requestId = ++profilePhotoRequest.current;
+    if (!user.isAuthenticated || user.isDemo || !online) return undefined;
+    const userId = user.id;
+    let active = true;
+    const refresh = async () => {
+      try {
+        const profile = await profileService.me();
+        const asset = profile.photoAssetId ? await mediaService.mine(profile.photoAssetId) : null;
+        if (active && requestId === profilePhotoRequest.current) {
+          setProfilePhoto({ userId, url: asset?.viewUrl || "" });
+        }
+      } catch {
+        if (active && requestId === profilePhotoRequest.current) {
+          setProfilePhoto({ userId, url: "" });
+        }
+      }
+    };
+    refresh();
+    window.addEventListener("matchroom:profile-photo-changed", refresh);
+    return () => { active = false; window.removeEventListener("matchroom:profile-photo-changed", refresh); };
+  }, [user.id, user.isAuthenticated, user.isDemo, online]);
 
   useEffect(() => {
     if (!user.isAuthenticated || user.isDemo || !online) return undefined;
@@ -162,7 +192,7 @@ export default function AppLayout() {
 
         <div className="mt-auto flex flex-col gap-3">
           <div className="flex items-center gap-3 rounded-2xl border border-line/70 bg-brand-50/60 p-3">
-            <Avatar name={user.nombre} />
+            <Avatar name={user.nombre} src={profilePhotoUrl} />
             <div className="min-w-0">
               <p className="truncate text-sm font-semibold">{user.nombre}</p>
               <p className="text-xs text-muted">Mi espacio personal</p>
@@ -214,7 +244,7 @@ export default function AppLayout() {
             </button>
             {notificationsOpen && <section className="absolute right-0 z-40 mt-2 w-80 overflow-hidden rounded-2xl border border-line bg-white shadow-xl"><div className="flex items-center justify-between border-b border-line/60 px-4 py-3"><h2 className="font-semibold">Notificaciones</h2><span className="text-xs text-muted">{unreadCount ? `${unreadCount} sin leer` : "Al día"}</span></div><ul className="max-h-80 overflow-y-auto">{notifications.length ? notifications.map((notification) => <li key={notification.id}><button type="button" onClick={() => readNotification(notification)} className={`w-full border-b border-line/50 px-4 py-3 text-left text-sm hover:bg-brand-50 ${notification.readAt ? "text-muted" : "bg-brand-50/60 font-semibold text-ink"}`}><p>{notificationText(notification)}</p><p className="mt-1 text-xs text-muted">{new Date(notification.createdAt).toLocaleString("es-MX")}</p></button></li>) : <li className="px-4 py-8 text-center text-sm text-muted">No tienes notificaciones.</li>}</ul></section>}
             </div>
-            <Avatar name={user.nombre} />
+            <Avatar name={user.nombre} src={profilePhotoUrl} />
           </div>
         </header>
 

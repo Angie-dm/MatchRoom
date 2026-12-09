@@ -8,6 +8,8 @@ import { useCurrentUser } from "../hooks/useCurrentUser";
 
 const gradients = ["from-violet-400 to-brand-500", "from-rose-300 to-brand-500", "from-sky-400 to-violet-500"];
 function card(property, index) {
+  const photos = property.photos ?? [];
+  const cover = photos.find((photo) => photo.isCover) ?? photos[0];
   return {
     id: property.id,
     titulo: property.title || "Espacio sin título",
@@ -18,6 +20,7 @@ function card(property, index) {
     extras: [property.furnished && "Amueblado", property.petsAllowed && "Acepta mascotas"].filter(Boolean),
     precio: Number(property.rentAmount),
     disponible: property.availableFrom ? new Date(`${property.availableFrom}T00:00:00`).toLocaleDateString("es-MX") : "por confirmar",
+    foto: cover?.viewUrl || "",
     tono: gradients[index % gradients.length],
   };
 }

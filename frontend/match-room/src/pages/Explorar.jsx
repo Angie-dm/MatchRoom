@@ -28,6 +28,7 @@ function toCard(profile, index) {
     presupuesto: Number(housing.budgetMax),
     emailVerified: Boolean(profile.emailVerified),
     identityVerified: Boolean(profile.identityVerified),
+    foto: profile.photoViewUrl || "",
     tono: gradients[index % gradients.length],
   };
 }
