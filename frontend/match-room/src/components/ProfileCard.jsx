@@ -1,9 +1,9 @@
-import { ArrowUpRight, Heart, MapPin, ShieldCheck, Sparkles } from "lucide-react";
+import { ArrowUpRight, BadgeCheck, Heart, MapPin, ShieldCheck, Sparkles } from "lucide-react";
 import { initials } from "../utils/initials";
 import { Link } from "react-router-dom";
 
 export default function ProfileCard({ perfil, favorito, onToggleFavorito, actionLabel = "Guardar" }) {
-  const { nombre, edad, ocupacion, zona, compat, tags = [], presupuesto, verificado, foto, tono } = perfil;
+  const { nombre, edad, ocupacion, zona, compat, tags = [], presupuesto, emailVerified, identityVerified, foto, tono } = perfil;
   const hasCompatibility = Number.isFinite(compat);
   const hasBudget = Number.isFinite(presupuesto);
 
@@ -38,7 +38,8 @@ export default function ProfileCard({ perfil, favorito, onToggleFavorito, action
           <h3 className="font-display text-lg font-semibold">
             {nombre}{Number.isFinite(edad) ? `, ${edad}` : ""}
           </h3>
-          {verificado && <ShieldCheck size={17} className="shrink-0 text-emerald-600" aria-label="Mayoría de edad validada mediante INE" />}
+          {emailVerified && <BadgeCheck size={17} className="shrink-0 text-sky-600" aria-label="Correo verificado" />}
+          {identityVerified && <ShieldCheck size={17} className="shrink-0 text-emerald-600" aria-label="Identidad verificada" />}
         </div>
         <p className="mt-0.5 text-sm text-muted">{ocupacion}</p>
         <p className="mt-1 flex items-center gap-1.5 text-sm text-muted">

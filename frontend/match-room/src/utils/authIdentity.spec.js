@@ -9,6 +9,7 @@ describe("sessionIdentity", () => {
       activeMode: "seeker",
       landlordEnabled: false,
       emailVerified: true,
+      identityVerified: false,
       firstName: "Ana",
       lastName: "López",
     } })).toEqual({
@@ -17,6 +18,7 @@ describe("sessionIdentity", () => {
       activeMode: "seeker",
       landlordEnabled: false,
       emailVerified: true,
+      identityVerified: false,
       firstName: "Ana",
       lastName: "López",
     });
