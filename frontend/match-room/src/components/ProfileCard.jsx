@@ -1,4 +1,5 @@
 import { ArrowUpRight, BadgeCheck, Heart, MapPin, ShieldCheck, Sparkles } from "lucide-react";
+import { useState } from "react";
 import { initials } from "../utils/initials";
 import { Link } from "react-router-dom";
 
@@ -9,10 +10,8 @@ export default function ProfileCard({ perfil, favorito, onToggleFavorito, action
 
   return (
     <article className="group overflow-hidden rounded-3xl border border-line/70 bg-white shadow-sm transition duration-300 hover:-translate-y-1 hover:shadow-xl hover:shadow-brand-500/15">
-      <div
-        className={`relative h-44 bg-linear-to-br sm:h-48 ${tono}`}
-        style={foto ? { backgroundImage: `url(${foto})`, backgroundSize: "cover", backgroundPosition: "center" } : undefined}
-      >
+      <div className={`relative h-44 overflow-hidden bg-linear-to-br sm:h-48 ${tono}`}>
+        {foto && <ProfileCardImage key={foto} src={foto} alt={`Fotografía de ${nombre || "perfil"}`} fallback={initials(nombre) || "?"} />}
         {!foto && (
           <span className="absolute inset-0 grid place-items-center font-display text-5xl font-semibold text-white/90 transition duration-500 group-hover:scale-110">
             {initials(nombre)}
@@ -73,4 +72,9 @@ export default function ProfileCard({ perfil, favorito, onToggleFavorito, action
       </div>
     </article>
   );
+}
+
+function ProfileCardImage({ src, alt, fallback }) {
+  const [failed, setFailed] = useState(false);
+  return failed ? <span className="absolute inset-0 grid place-items-center font-display text-5xl font-semibold text-white/90">{fallback}</span> : <img src={src} alt={alt} className="absolute inset-0 size-full object-cover" onError={() => setFailed(true)} />;
 }

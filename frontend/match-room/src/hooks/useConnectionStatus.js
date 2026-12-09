@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { API_URL } from "../services/apiClient";
 import { useOnlineStatus } from "./useOnlineStatus";
 
@@ -29,7 +29,15 @@ async function apiIsReachable() {
 
 export function useConnectionStatus() {
   const online = useOnlineStatus();
-  const [apiAvailable, setApiAvailable] = useState(true);
+  const [apiState, setApiState] = useState("checking");
+
+  const checkNow = useCallback(async () => {
+    if (!online) return false;
+    setApiState("checking");
+    const available = await apiIsReachable();
+    setApiState(available ? "available" : "unavailable");
+    return available;
+  }, [online]);
 
   useEffect(() => {
     if (!online) return undefined;
@@ -37,7 +45,7 @@ export function useConnectionStatus() {
     let active = true;
     const check = async () => {
       const available = await apiIsReachable();
-      if (active) setApiAvailable(available);
+      if (active) setApiState(available ? "available" : "unavailable");
     };
     void check();
     const interval = window.setInterval(() => void check(), CHECK_INTERVAL_MS);
@@ -47,5 +55,6 @@ export function useConnectionStatus() {
     };
   }, [online]);
 
-  return { online, apiAvailable: online && apiAvailable };
+  const effectiveState = online ? apiState : "offline";
+  return { online, apiAvailable: effectiveState === "available", apiState: effectiveState, retry: checkNow };
 }

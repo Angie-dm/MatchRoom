@@ -1,4 +1,5 @@
 import { BedDouble, Building2, CalendarDays, Heart, MapPin } from "lucide-react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
 
 export default function SpaceCard({ espacio, favorito, onToggleFavorito }) {
@@ -8,10 +9,8 @@ export default function SpaceCard({ espacio, favorito, onToggleFavorito }) {
 
   return (
     <article className="group overflow-hidden rounded-3xl border border-line/70 bg-white shadow-sm transition duration-300 hover:-translate-y-1 hover:shadow-xl hover:shadow-brand-500/15">
-      <div
-        className={`relative h-44 bg-linear-to-br sm:h-48 ${tono}`}
-        style={foto ? { backgroundImage: `url(${foto})`, backgroundSize: "cover", backgroundPosition: "center" } : undefined}
-      >
+      <div className={`relative h-44 overflow-hidden bg-linear-to-br sm:h-48 ${tono}`}>
+        {foto && <PropertyCardImage key={foto} src={foto} alt={`Fotografía de ${titulo}`} fallbackIcon={Icon} />}
         {!foto && (
           <Icon
             size={56}
@@ -61,4 +60,9 @@ export default function SpaceCard({ espacio, favorito, onToggleFavorito }) {
       </div>
     </article>
   );
+}
+
+function PropertyCardImage({ src, alt, fallbackIcon: Icon }) {
+  const [failed, setFailed] = useState(false);
+  return failed ? <Icon size={56} strokeWidth={1.4} className="absolute inset-0 m-auto text-white/80" aria-hidden="true" /> : <img src={src} alt={alt} className="absolute inset-0 size-full object-cover" onError={() => setFailed(true)} />;
 }
