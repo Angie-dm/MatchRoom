@@ -5,11 +5,13 @@ export const API_URL = (configuredUrl || (import.meta.env.DEV ? "http://localhos
 const REQUEST_TIMEOUT_MS = 15_000;
 
 export class ApiError extends Error {
-  constructor(message, status = 0, retryAfterSeconds = null) {
+  constructor(message, status = 0, retryAfterSeconds = null, kind = "http") {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.retryAfterSeconds = retryAfterSeconds;
+    this.kind = kind;
+    this.retryable = kind === "offline" || kind === "connection" || kind === "timeout" || kind === "backend_unavailable";
   }
 }
 
@@ -35,9 +37,12 @@ export async function request(path, options = {}) {
   } catch (error) {
     if (callerSignal?.aborted) throw error;
     if (controller.signal.reason === "timeout") {
-      throw new ApiError("El servidor tardó demasiado en responder. Intenta de nuevo.");
+      throw new ApiError("El servidor tardó demasiado en responder. Intenta de nuevo.", 0, null, "timeout");
     }
-    throw new ApiError("No pudimos conectarnos. Revisa tu conexión e intenta de nuevo.");
+    if (navigator.onLine === false) {
+      throw new ApiError("No tienes conexión a Internet. Revisa tu red e intenta de nuevo.", 0, null, "offline");
+    }
+    throw new ApiError("No pudimos contactar al servidor. Puede estar iniciando; intenta de nuevo en unos segundos.", 0, null, "connection");
   } finally {
     window.clearTimeout(timeout);
     callerSignal?.removeEventListener("abort", abortFromCaller);
@@ -54,14 +59,20 @@ export async function request(path, options = {}) {
       409: "Ya existe una cuenta con este correo.",
       429: "Demasiados intentos. Intenta de nuevo más tarde.",
       500: "Ocurrió un problema. Intenta nuevamente.",
-      502: "El servicio no está disponible por ahora.",
-      503: "El servicio no está disponible por ahora.",
+      502: "El servidor no está disponible por ahora. Intenta de nuevo en unos segundos.",
+      503: "El servidor no está disponible por ahora. Intenta de nuevo en unos segundos.",
+      504: "El servidor tardó demasiado en responder. Intenta de nuevo.",
     };
     const retryAfter = Number(response.headers.get("Retry-After"));
     throw new ApiError(
       publicMessages[response.status] || "No pudimos completar la solicitud.",
       response.status,
       Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : null,
+      response.status === 401
+        ? "session_expired"
+        : response.status === 502 || response.status === 503 || response.status === 504
+          ? "backend_unavailable"
+          : "http",
     );
   }
   return body;

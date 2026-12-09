@@ -21,6 +21,11 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(() => initialDemo ? DEMO_USER : null);
   const [status, setStatus] = useState(() => initialDemo ? "demo" : (demoAvailable ? "anonymous" : "loading"));
   const sessionAttempt = useRef(0);
+  const currentUser = useRef(user);
+
+  useEffect(() => {
+    currentUser.current = user;
+  }, [user]);
 
   const refreshSession = useCallback(async () => {
     const attempt = ++sessionAttempt.current;
@@ -34,8 +39,11 @@ export function AuthProvider({ children }) {
       setStatus("anonymous");
       return null;
     }
-    if (!navigator.onLine) return user || null;
-    setStatus("loading");
+    if (!navigator.onLine) {
+      if (!user) setStatus("unavailable");
+      return user || null;
+    }
+    if (!user) setStatus("loading");
     try {
       const response = await authService.me();
       const sessionUser = sessionIdentity(response);
@@ -46,10 +54,15 @@ export function AuthProvider({ children }) {
       return sessionUser;
     } catch (error) {
       if (attempt !== sessionAttempt.current) return null;
-      setUser(null);
-      if (error.status === 401) { setStatus("anonymous"); return null; }
-      setStatus("unavailable");
-      return null;
+      if (error.status === 401) {
+        setUser(null);
+        setStatus("anonymous");
+        return null;
+      }
+      // A temporary timeout or an idle Render instance must not erase a
+      // session that was already validated in this browser.
+      if (!user) setStatus("unavailable");
+      return user || null;
     }
   }, [demoAvailable, user]);
 
@@ -106,7 +119,7 @@ export function AuthProvider({ children }) {
     const attempt = ++sessionAttempt.current;
     if (demoAvailable) return () => { mounted = false; };
     if (!navigator.onLine) {
-      Promise.resolve().then(() => { if (mounted) setStatus("unavailable"); });
+      Promise.resolve().then(() => { if (mounted && !currentUser.current) setStatus("unavailable"); });
       return () => { mounted = false; };
     }
     authService.me()
@@ -119,9 +132,12 @@ export function AuthProvider({ children }) {
       })
       .catch(async (error) => {
         if (!mounted || attempt !== sessionAttempt.current) return;
-        setUser(null);
-        if (error.status === 401) { if (mounted) setStatus("anonymous"); return; }
-        if (mounted) setStatus("unavailable");
+        if (error.status === 401) {
+          setUser(null);
+          if (mounted) setStatus("anonymous");
+          return;
+        }
+        if (mounted && !currentUser.current) setStatus("unavailable");
       });
     return () => { mounted = false; };
   }, [demoAvailable]);
